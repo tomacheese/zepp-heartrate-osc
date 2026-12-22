@@ -36,6 +36,8 @@ const stubs = {
         globalThis.sim.store[k] = v
       }
     }`,
+  '@zos/app':
+    "export const getPackageInfo = () => ({ version: { name: '1.2.3' } })",
   '@zos/app-service':
     "export const getAllAppServices = () => ['app-service/hr']",
   '@zos/utils': 'export const log = { getLogger: () => ({ log() {} }) }',
@@ -150,6 +152,8 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   sim.dropShake = true
   const settle = () => new Promise((r) => setTimeout(r, 50)) // wait for the fake BLE to deliver
   service.onInit()
+  // A fresh watch does not know the debug switch yet, and records until the phone answers
+  assert.match(service.unsent[0][1], / service started v1\.2\.3, /)
   await settle()
   sim.tick()
   await settle()
@@ -165,6 +169,8 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.ok(received.length > 0 && received.every((hr) => hr === 88))
   assert.deepEqual(diag, [])
   assert.equal(state.measuring, true)
+  assert.deepEqual(service.unsent, []) // debug mode is off
+  assert.equal(service.recording, false)
 
   // Without a current reading nothing is sent, the phone is told, and the service keeps running
   for (const lose of [

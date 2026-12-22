@@ -1,5 +1,6 @@
 import { appPlugin } from '@zeppos/zml/3.0/module/messaging/plugin/app'
 import { notify } from '@zos/notification'
+import { getPackageInfo } from '@zos/app'
 import { getAllAppServices } from '@zos/app-service'
 import { HeartRate, Time, Wear } from '@zos/sensor'
 import { LocalStorage } from '@zos/storage'
@@ -52,6 +53,8 @@ AppService({
     this.hr = null
     this.link = 'wait' // wait, ok, phone (no reply), pc (the phone cannot reach it)
     this.debug = !!load(DEBUG_KEY)
+    // Record until the phone says debug mode is off, so that the first run after an install leaves lines too
+    this.recording = load(DEBUG_KEY) !== false
     // Read how the previous run ended before overwriting it
     if (this.debug) this.prev = describeLastRun(load(STATUS_KEY))
     try {
@@ -72,7 +75,9 @@ AppService({
     this.zml.onCreate()
     // Debug records that the phone has not confirmed yet, saved so that a later run can still deliver them
     this.unsent = load(UNSENT_KEY) || []
-    this.keep(`service started, listed ${listed()}`)
+    this.keep(
+      `service started v${getPackageInfo()?.version?.name}, listed ${listed()}`
+    )
     // An exception while receiving must not take the whole service down
     const transport = this.zml.messaging.transport
     const receive = transport.onFragmentData.bind(transport)
@@ -105,7 +110,7 @@ AppService({
       const lost = reading.hr === null && this.measuring !== false
       this.measuring = reading.hr !== null
       this.hr = reading.hr
-      if (this.debug) {
+      if (this.recording) {
         this.keep(
           `last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}, pending=${this.pending} shake=${transport.shakeStatus} listed ${listed()}`
         )
@@ -172,6 +177,7 @@ AppService({
     this.prev = '' // the phone has received the previous state
     this.debug = !!data.debug
     save(DEBUG_KEY, this.debug)
+    this.recording = this.debug
     this.link = data.ok ? 'ok' : 'pc'
     let notice = `phone NG: ${data.error}`
     // '' forgets the last error so that it is notified again if it comes back
@@ -212,7 +218,7 @@ AppService({
     }
   },
   keep(line) {
-    if (!this.debug) return
+    if (!this.recording) return
     const at = this.time.getTime()
     const clock = new Date(at).toTimeString().slice(0, 8)
     // Lines pile up while the phone does not answer, so keep only the last hour
