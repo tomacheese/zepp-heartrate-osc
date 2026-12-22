@@ -60,10 +60,13 @@ export function describeLine(line) {
   if (!m) return line
   const [, time, text] = m
   if (text === 'side service started') return `${time} The phone side started`
-  const ended = text.match(/^watch service destroyed(?: by (Stop|the watch))?$/)
+  const ended = text.match(
+    /^watch service destroyed(?: by (Stop|the watch))?(?: \(run of (\S+)\))?$/
+  )
   if (ended) {
     const by = ended[1] === 'Stop' ? 'Stop was pressed' : 'Stop was not pressed'
-    return `${time} The watch service ended${ended[1] ? ` (${by})` : ''}`
+    const run = ended[2] ? `, started ${ended[2]}` : ''
+    return `${time} The watch service ended${ended[1] ? ` (${by})` : ''}${run}`
   }
   let r
   if (

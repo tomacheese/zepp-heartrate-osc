@@ -1,3 +1,4 @@
+import { appPlugin } from '@zeppos/zml/3.0/module/messaging/plugin/app'
 import * as hmUI from '@zos/ui'
 import { start, stop, getAllAppServices } from '@zos/app-service'
 import { queryPermission, requestPermission } from '@zos/app'
@@ -16,7 +17,8 @@ import {
 } from '../shared/hr'
 
 const PERMISSIONS = ['device:os.bg_service']
-const isRunning = () => getAllAppServices().includes(SERVICE_FILE)
+const isRunning = () =>
+  getAllAppServices().some((file) => String(file).includes(SERVICE_FILE))
 const granted = () => queryPermission({ permissions: PERMISSIONS })[0] === 2
 // The page and the service both write, and an instance caches the file, so create a new LocalStorage each time
 const load = (key) => new LocalStorage().getItem(key)
@@ -60,15 +62,18 @@ const button = (y, label, color, onClick) => ({
 
 Page({
   build() {
-    this.hrText = hmUI.createWidget(hmUI.widget.TEXT, text(40, 80, 60))
-    this.statusText = hmUI.createWidget(hmUI.widget.TEXT, text(115, 140, 24))
+    // The system status bar puts the time in the rounded corner, where it is cut off: draw it in the middle
+    hmUI.setStatusBarVisible?.(false)
+    this.clockText = hmUI.createWidget(hmUI.widget.TEXT, text(14, 40, 28))
+    this.hrText = hmUI.createWidget(hmUI.widget.TEXT, text(58, 72, 56))
+    this.statusText = hmUI.createWidget(hmUI.widget.TEXT, text(134, 138, 22))
     hmUI.createWidget(
       hmUI.widget.BUTTON,
-      button(260, 'Start', 0x1a_7f_37, () => this.startService())
+      button(278, 'Start', 0x1a_7f_37, () => this.startService())
     )
     hmUI.createWidget(
       hmUI.widget.BUTTON,
-      button(345, 'Stop', 0x9a_2b_2b, () => this.stopService())
+      button(358, 'Stop', 0x9a_2b_2b, () => this.stopService())
     )
     this.heartRate = new HeartRate()
     this.time = new Time()
@@ -78,18 +83,70 @@ Page({
       console.log(`wear sensor unavailable: ${error}`)
     }
     this.note = ''
-    // Restart on opening the page if Start was pressed and the service is no longer running
-    if (load(WANTED_KEY) && !isRunning() && granted()) this.startService()
+    this.startedAt = 0
+    this.stopPressedAt = 0
+    // What the phone last heard from the service: undefined until asked, null without an answer
+    this.phone = undefined
+    this.asking = false
+    this.checkRestart = true
+    this.ticks = 0
+    // The service's saved status is not used to judge its state: it cannot save while the screen is on
+    this.zml = { ...appPlugin(), globalData: {}, onCall: () => {} }
+    this.zml.onCreate()
+    // Never closed with zml.onDestroy(): the close message could end the service's connection too
+    this.ask()
     this.refresh()
-    this.timer = setInterval(() => this.refresh(), 1000)
+    this.timer = setInterval(() => {
+      if (++this.ticks % 5 === 0) this.ask()
+      this.refresh()
+    }, 1000)
   },
   onDestroy() {
     clearInterval(this.timer)
   },
+  ask() {
+    if (this.asking) return
+    this.asking = true
+    const answered = (phone) => {
+      const now = this.time.getTime()
+      const at = (ago) => (ago === null ? 0 : now - ago)
+      this.asking = false
+      this.phone = phone && {
+        ...phone,
+        heardAt: at(phone.heard),
+        sentAt: at(phone.sent),
+      }
+      // Once per opening: restart if Start was pressed and the service is no longer running
+      if (this.checkRestart && load(WANTED_KEY) && granted()) {
+        this.startService()
+      }
+      this.checkRestart = false
+      this.refresh()
+    }
+    this.zml.messaging
+      .request({ method: 'STATE' }, { timeout: 8000 })
+      .then(answered)
+      .catch(() => answered(null))
+  },
+  isRecent(at) {
+    return this.time.getTime() - at <= STATUS_MAX_AGE_MS
+  },
+  // The phone heard from the service recently, and no end or Stop came after that
+  isAlive() {
+    const p = this.phone
+    return (
+      !!p &&
+      !p.stopped &&
+      this.isRecent(p.heardAt) &&
+      p.heardAt > this.stopPressedAt
+    )
+  },
   startService() {
     const run = () => {
       save(WANTED_KEY, true)
-      if (isRunning()) return this.refresh()
+      this.stopPressedAt = 0
+      // Starting a service that is alive restarts it, so leave it alone
+      if (this.isAlive() || isRunning()) return this.refresh()
       this.note = load(DEBUG_KEY) ? describeLastRun(load(STATUS_KEY)) : ''
       this.startedAt = this.time.getTime()
       const code = start({
@@ -112,37 +169,39 @@ Page({
   },
   stopService() {
     save(WANTED_KEY, false)
+    this.stopPressedAt = this.time.getTime()
+    this.startedAt = 0
     this.note = ''
     stop({ file: SERVICE_FILE, complete_func: () => this.refresh() })
   },
   // What is wrong, if anything, in the order the user can act on it
-  state(s, measuring) {
-    if (!isRunning())
-      return load(WANTED_KEY) ? 'Stopped by the watch. Press Start' : 'Stopped'
-    const now = this.time.getTime()
-    if (!s.at || now - s.at > STATUS_MAX_AGE_MS) {
-      // Right after a start, the status is still the one of an earlier run
-      return now - this.startedAt <= STATUS_MAX_AGE_MS
-        ? 'Connecting'
-        : 'No update yet'
+  state(measuring) {
+    const p = this.phone
+    if (p === undefined) return 'Checking'
+    if (p === null) return 'Phone not connected'
+    if (this.isAlive()) {
+      if (p.error) return 'PC not reachable'
+      if (!measuring || !p.measuring) return 'Not measuring'
+      return p.sentAt && this.isRecent(p.sentAt) ? 'Sending' : 'Connecting'
     }
-    if (s.link === 'phone') return 'Phone not connected'
-    if (s.link === 'pc') return 'PC not reachable'
-    if (!measuring) return 'Not measuring'
-    return s.link === 'ok' ? 'Sending' : 'Connecting'
+    if (!load(WANTED_KEY)) return 'Stopped'
+    if (this.isRecent(this.startedAt)) return 'Connecting'
+    return isRunning()
+      ? 'Running, but the phone hears nothing'
+      : 'Stopped by the watch. Press Start'
   },
   refresh() {
-    const s = load(STATUS_KEY) || {}
-    // Read the sensor here too: the service cannot always save while the screen is on
     const now = this.time.getTime()
     const reading = readSensor(this.heartRate, this.wear, null, now)
+    this.clockText.setProperty(hmUI.prop.TEXT, clock(now))
     // Only the service knows that a value has not changed for too long
-    const stale =
-      isRunning() && s.hr === null && now - s.at <= STATUS_MAX_AGE_MS
+    const stale = this.isAlive() && !this.phone.measuring
     const hr = stale ? null : reading.hr
     this.hrText.setProperty(hmUI.prop.TEXT, `HR ${hr ?? '--'}`)
-    const lines = [this.state(s, hr !== null)]
+    const lines = [this.state(hr !== null)]
+    if (this.phone?.sentAt) lines.push(`Last sent ${clock(this.phone.sentAt)}`)
     if (load(DEBUG_KEY)) {
+      const s = load(STATUS_KEY) || {}
       lines.push(
         `last=${reading.last} worn=${reading.worn}`,
         `${s.at ? clock(s.at) : '--:--'} ${s.step || '-'}`,

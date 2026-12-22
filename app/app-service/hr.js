@@ -1,5 +1,6 @@
 import { appPlugin } from '@zeppos/zml/3.0/module/messaging/plugin/app'
 import { notify } from '@zos/notification'
+import { getAllAppServices } from '@zos/app-service'
 import { HeartRate, Time, Wear } from '@zos/sensor'
 import { LocalStorage } from '@zos/storage'
 import { log } from '@zos/utils'
@@ -30,9 +31,22 @@ const save = (key, value) => {
   }
 }
 
+// What getAllAppServices() says, for the debug records
+const listed = () => {
+  try {
+    return JSON.stringify(getAllAppServices())
+  } catch (error) {
+    return `error: ${error}`
+  }
+}
+
 AppService({
   onInit() {
     this.time = new Time()
+    // Tells the debug records which run of the service a line is about
+    const now = this.time.getTime()
+    this.startedAt = new Date(now).toTimeString().slice(0, 8)
+    this.destroyed = false
     this.hr = null
     this.link = 'wait' // wait, ok, phone (no reply), pc (the phone cannot reach it)
     this.debug = !!load(DEBUG_KEY)
@@ -56,7 +70,7 @@ AppService({
     this.zml.onCreate()
     // Debug records that the phone has not confirmed yet
     this.unsent = []
-    this.keep('service started')
+    this.keep(`service started, listed ${listed()}`)
     // An exception while receiving must not take the whole service down
     const transport = this.zml.messaging.transport
     const receive = transport.onFragmentData.bind(transport)
@@ -91,7 +105,7 @@ AppService({
       this.hr = reading.hr
       if (this.debug) {
         this.keep(
-          `last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}`
+          `last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}, listed ${listed()}`
         )
       }
       const silent = this.pending >= 2
@@ -100,8 +114,9 @@ AppService({
         this.link = 'phone'
         notice = 'no reply from phone'
         // ZML detects a failed handshake ("shake") with a timer. Timers may not run in an App Service, and a
-        // pending shake is never resent, so reset it here (2 = waiting for the reply, 1 = not connected)
-        if (transport.shakeStatus === 2) transport.shakeStatus = 1
+        // pending shake is never resent. An established one may also have been taken over by the page's
+        // connection. Either way, shake again (1 = not connected)
+        transport.shakeStatus = 1
       } else if (this.measuring && !this.answered && this.debug) {
         notice = 'sending'
       }
@@ -160,25 +175,30 @@ AppService({
     this.report({ step: 'replied', error: data.error }, notice)
   },
   onDestroy() {
-    if (this.debug)
-      this.report({ step: this.step, destroyed: true }, 'service destroyed')
+    if (this.destroyed) return
+    this.destroyed = true
+    // Always saved, so that the page knows at once
+    this.report(
+      { step: this.step, destroyed: true },
+      this.debug ? 'service destroyed' : null
+    )
     if (!this.zml) return
-    if (this.debug) {
-      try {
-        // The connection closes right after this, so send directly instead of call(), which waits for a shake (type 3 = one-way)
-        this.zml.messaging.transport.sendJson({
-          json: {
-            method: 'STOPPED',
-            // The page clears this before it stops the service
-            reason: load(WANTED_KEY) ? 'by the watch' : 'by Stop',
-          },
-          type: 3,
-          contentType: 2,
-          dataType: 0,
-        })
-      } catch (error) {
-        logger.log(`stop message failed: ${error}`)
-      }
+    // Sent even without debug mode: the phone tells the page whether the service is running
+    try {
+      // The connection closes right after this, so send directly instead of call(), which waits for a shake (type 3 = one-way)
+      this.zml.messaging.transport.sendJson({
+        json: {
+          method: 'STOPPED',
+          // The page clears this before it stops the service
+          reason: load(WANTED_KEY) ? 'by the watch' : 'by Stop',
+          run: this.startedAt,
+        },
+        type: 3,
+        contentType: 2,
+        dataType: 0,
+      })
+    } catch (error) {
+      logger.log(`stop message failed: ${error}`)
     }
     try {
       this.zml.onDestroy()
