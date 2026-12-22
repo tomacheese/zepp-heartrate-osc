@@ -60,7 +60,7 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   page.startService('button')
   page.refresh()
   assert.equal(sim.starts, 1)
-  assert.equal(screen(), 'Connecting')
+  assert.equal(screen(), 'Started 21:50') // nothing can be saved while the screen is on
 
   sim.services = [] // a service that saves is alive even if it is not listed
   save(status)
@@ -80,7 +80,6 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
 
   // Nothing saved for too long: not known to be stopped
   sim.store.started = now - 20 * 60_000
-  page.startedAt = 0
   save({ ...status, at: now - 10 * 60_000 })
   assert.equal(screen(), 'No reports since 21:40')
   save({ ...status, destroyed: true })
@@ -97,7 +96,6 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   assert.equal(sim.starts, 3)
 
   // The end of the previous run, still saved, is not shown after a new start
-  page.startedAt = 0
   save({ ...status, at: now - 60_000, destroyed: true })
   assert.equal(screen(), 'Started 21:50')
   // Opening the screen leaves a listed service alone
