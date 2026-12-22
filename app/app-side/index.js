@@ -31,6 +31,7 @@ AppSideService(
       }
       const { hr } = data
       this.record(hr ? `received hr=${hr}` : 'no measurement')
+      if (data.raw) this.record(`raw ${data.raw}`)
       this.update({
         watchAt: Date.now(),
         measuring: !!hr,

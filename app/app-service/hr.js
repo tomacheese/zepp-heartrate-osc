@@ -7,6 +7,7 @@ import {
   DEBUG_KEY,
   describeLastRun,
   latestReading,
+  rawSensor,
   STATUS_KEY,
 } from '../shared/hr'
 
@@ -68,10 +69,13 @@ AppService({
     // Never use onCurrentChange: it starts continuous measurement. Only read the automatic measurements
     const heartRate = new HeartRate()
     const run = () => {
-      const reading = latestReading(
-        heartRate.getToday(),
-        this.time.getHours() * 60 + this.time.getMinutes()
-      )
+      const minute = this.time.getHours() * 60 + this.time.getMinutes()
+      let raw
+      if (this.debug) {
+        const r = rawSensor(heartRate)
+        raw = `last=${r.last} now=${minute} ${r.today} ${r.tail || ''}`
+      }
+      const reading = latestReading(heartRate.getToday(), minute)
       const lost = !reading && this.measuring !== false
       this.measuring = !!reading
       this.hr = reading ? reading.hr : null
@@ -99,7 +103,7 @@ AppService({
         // One-way send: do not wait for completion, the result arrives in onResult.
         // Sent without a reading too, so that the phone knows the watch is connected
         this.zml.messaging
-          .call({ method: 'HR', hr: this.hr, prev: this.prev })
+          .call({ method: 'HR', hr: this.hr, prev: this.prev, raw })
           .catch(failed)
         // A step left at 'calling' means the service stopped inside call()
         if (!silent) this.report({ step: 'called' })

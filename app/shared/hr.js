@@ -27,3 +27,24 @@ export function latestReading(today, minuteOfDay) {
   }
   return null
 }
+
+// What the sensor returns, unprocessed, for debugging the freshness check
+export function rawSensor(heartRate) {
+  try {
+    const last = heartRate.getLast()
+    const today = heartRate.getToday()
+    if (!today || !today.slice)
+      return { last, today: `today=${JSON.stringify(today)}` }
+    let i = today.length - 1
+    // eslint-disable-next-line unicorn/no-computed-property-existence-check -- looks for a non-zero value
+    while (i >= 0 && !today[i]) i--
+    const tail = JSON.stringify(today.slice(-5))
+    return {
+      last,
+      today: `len=${today.length} nonzero=${i < 0 ? 'none' : `${i}:${today[i]}`}`,
+      tail: `tail=${tail}`,
+    }
+  } catch (error) {
+    return { today: `sensor error: ${error}` }
+  }
+}

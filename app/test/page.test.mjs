@@ -87,9 +87,10 @@ test('page restarts the service only while it is wanted', async (t) => {
 
   sim.store.debug = true
   page.refresh()
+  // Debug mode shows what the sensor returns, unprocessed
   assert.equal(
     screen(),
-    'Not measuring\nsensor 87 / age -\n21:50 step=calling\n'
+    'Not measuring\nlast=87 now=1313\nlen=1310 nonzero=1309:67\ntail=[null,null,null,null,67]\n21:50 calling\n'
   )
 
   page.stopService()

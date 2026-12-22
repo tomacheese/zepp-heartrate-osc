@@ -10,6 +10,7 @@ import {
   describeLastRun,
   latestReading,
   MAX_AGE_MINUTES,
+  rawSensor,
   SERVICE_FILE,
   STATUS_KEY,
   WANTED_KEY,
@@ -61,7 +62,11 @@ const button = (y, label, color, onClick) => ({
 Page({
   build() {
     this.hrText = hmUI.createWidget(hmUI.widget.TEXT, text(40, 80, 60))
-    this.statusText = hmUI.createWidget(hmUI.widget.TEXT, text(115, 140, 24))
+    // Debug mode shows more lines, so use smaller text
+    this.statusText = hmUI.createWidget(
+      hmUI.widget.TEXT,
+      text(115, 140, load(DEBUG_KEY) ? 19 : 24)
+    )
     hmUI.createWidget(
       hmUI.widget.BUTTON,
       button(260, 'Start', 0x1a_7f_37, () => this.startService())
@@ -122,16 +127,17 @@ Page({
   refresh() {
     const s = load(STATUS_KEY) || {}
     // Read the sensor here too: the service cannot always save while the screen is on
-    const reading = latestReading(
-      this.heartRate.getToday(),
-      this.time.getHours() * 60 + this.time.getMinutes()
-    )
+    const minute = this.time.getHours() * 60 + this.time.getMinutes()
+    const reading = latestReading(this.heartRate.getToday(), minute)
     this.hrText.setProperty(hmUI.prop.TEXT, `HR ${reading?.hr ?? '--'}`)
     const lines = [this.state(s, reading)]
     if (load(DEBUG_KEY)) {
+      const raw = rawSensor(this.heartRate)
       lines.push(
-        `sensor ${this.heartRate.getLast()} / age ${reading?.age ?? '-'}`,
-        `${s.at ? clock(s.at) : '--:--'} step=${s.step || '-'}`,
+        `last=${raw.last} now=${minute}`,
+        raw.today,
+        raw.tail || '',
+        `${s.at ? clock(s.at) : '--:--'} ${s.step || '-'}`,
         s.error || this.note
       )
     }
