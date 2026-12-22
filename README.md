@@ -129,18 +129,18 @@ Nothing is sent when the watch is not worn, or when there has been no new measur
 
 The watch screen shows the current heart rate and one of these states:
 
-| Watch screen               | Meaning and what to check                                                                                 |
-| -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `Sending`                  | Readings reach the PC                                                                                     |
-| `Connecting`               | Waiting for the first report or the first send                                                            |
-| `Not measuring`            | No recent measurement: wear the watch and check automatic monitoring                                      |
-| `Phone not connected`      | The Bluetooth connection, whether the Zepp app is running, and battery restrictions                       |
-| `PC not reachable`         | The URL, whether the relay is running, the firewall, and whether the phone and the PC are on the same LAN |
-| `Not started`              | Press Start                                                                                               |
-| `Stopped`                  | Stop was pressed                                                                                          |
-| `Ended by the watch`       | The system ended the background service. Press Start                                                      |
-| `No reports since HH:MM`   | The service saved nothing since then. Press Start                                                         |
-| `No report from the watch` | None of the above: Start was pressed and nothing has been saved yet                                       |
+| Watch screen             | Meaning and what to check                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `Sending`                | Readings reach the PC                                                                                     |
+| `Connecting`             | Waiting for the first report or the first send                                                            |
+| `Not measuring`          | No recent measurement: wear the watch and check automatic monitoring                                      |
+| `Phone not connected`    | The Bluetooth connection, whether the Zepp app is running, and battery restrictions                       |
+| `PC not reachable`       | The URL, whether the relay is running, the firewall, and whether the phone and the PC are on the same LAN |
+| `Not started`            | Press Start                                                                                               |
+| `Stopped`                | Stop was pressed                                                                                          |
+| `Ended by the watch`     | The system ended the background service. Press Start                                                      |
+| `No reports since HH:MM` | The service saved nothing since then. Press Start                                                         |
+| `Started HH:MM`          | Started, but no status saved yet. Keep the screen off for a minute and check the relay                    |
 
 The top of the screen shows the time and the installed version. The state comes from what the background service last saved, which the watch allows only while the screen is off, so `No reports since` does not prove that it stopped. The settings page shows `Not started`, `Stopped`, `Ended by the watch`, `Lost contact`, `Not measuring`, `Sending` or `Connected` in its `Watch` row.
 

@@ -1,6 +1,6 @@
 import * as hmUI from '@zos/ui'
 import { start, stop, getAllAppServices } from '@zos/app-service'
-import { getPackageInfo, queryPermission, requestPermission } from '@zos/app'
+import { queryPermission, requestPermission } from '@zos/app'
 import { LocalStorage } from '@zos/storage'
 import { HeartRate, Time, Wear } from '@zos/sensor'
 import { getDeviceInfo } from '@zos/device'
@@ -10,10 +10,12 @@ import {
   describeLastRun,
   readSensor,
   SERVICE_FILE,
+  STARTED_KEY,
   STATUS_KEY,
   STATUS_MAX_AGE_MS,
   WANTED_KEY,
 } from '../shared/hr'
+import { VERSION } from '../shared/version'
 
 const PERMISSIONS = ['device:os.bg_service']
 const isRunning = () =>
@@ -68,7 +70,7 @@ Page({
     this.statusText = hmUI.createWidget(hmUI.widget.TEXT, text(134, 138, 22))
     hmUI.createWidget(
       hmUI.widget.BUTTON,
-      button(278, 'Start', 0x1a_7f_37, () => this.startService())
+      button(278, 'Start', 0x1a_7f_37, () => this.startService('button'))
     )
     hmUI.createWidget(
       hmUI.widget.BUTTON,
@@ -81,9 +83,6 @@ Page({
     } catch (error) {
       console.log(`wear sensor unavailable: ${error}`)
     }
-    // Shows which build is installed
-    const version = getPackageInfo()?.version?.name
-    this.version = version ? `  v${version}` : ''
     this.note = ''
     this.startError = ''
     this.startedAt = 0
@@ -92,7 +91,7 @@ Page({
     this.refresh()
     this.timer = setInterval(() => this.refresh(), 1000)
     // Restart on opening the page if Start was pressed and the service is no longer running
-    if (load(WANTED_KEY) && granted()) this.startService()
+    if (load(WANTED_KEY) && !isRunning() && granted()) this.startService('open')
   },
   onDestroy() {
     clearInterval(this.timer)
@@ -102,9 +101,16 @@ Page({
   },
   // The service saved a status recently, and no end or Stop came after that
   isAlive(s) {
-    return !s.destroyed && this.isRecent(s.at || 0) && s.at > this.stopPressedAt
+    const started = load(STARTED_KEY) || 0
+    return (
+      !s.destroyed &&
+      this.isRecent(s.at || 0) &&
+      s.at > this.stopPressedAt &&
+      s.at >= started
+    )
   },
-  startService() {
+  // `by` reaches the service, which records who started it
+  startService(by) {
     const run = () => {
       save(WANTED_KEY, true)
       this.stopPressedAt = 0
@@ -113,24 +119,21 @@ Page({
       this.note = load(DEBUG_KEY) ? describeLastRun(load(STATUS_KEY)) : ''
       this.startError = ''
       this.startedAt = this.time.getTime()
-      const launch = () => {
-        const code = start({
-          file: SERVICE_FILE,
-          complete_func: ({ result }) => {
-            if (!result) this.startError = 'start failed'
-            hmUI.showToast({
-              text: result ? 'Service started' : this.startError,
-            })
-            this.refresh()
-          },
-        })
-        if (code === 0) return
-        this.startError = `start error ${code}`
-        hmUI.showToast({ text: this.startError })
-      }
-      // A listed service that reports nothing may be stuck: stop it, so that start() runs it afresh
-      if (isRunning()) stop({ file: SERVICE_FILE, complete_func: launch })
-      else launch()
+      save(STARTED_KEY, this.startedAt)
+      const code = start({
+        file: SERVICE_FILE,
+        param: by,
+        complete_func: ({ result }) => {
+          if (!result) this.startError = 'start failed'
+          hmUI.showToast({
+            text: result ? 'Service started' : this.startError,
+          })
+          this.refresh()
+        },
+      })
+      if (code === 0) return
+      this.startError = `start error ${code}`
+      hmUI.showToast({ text: this.startError })
     }
     if (granted()) return run()
     requestPermission({
@@ -146,6 +149,7 @@ Page({
     this.stopPressedAt = this.time.getTime()
     this.startedAt = 0
     this.note = ''
+    save(STARTED_KEY, 0)
     stop({ file: SERVICE_FILE, complete_func: () => this.refresh() })
   },
   // What is wrong, if anything, in the order the user can act on it
@@ -158,22 +162,22 @@ Page({
     }
     if (this.isRecent(this.startedAt)) return 'Connecting'
     // Silence is not taken as a stop: the service cannot save while the screen is on
-    if (this.stopPressedAt || (s.at && !load(WANTED_KEY)))
-      return 'Stopped. Press Start'
-    if (!s.at) {
-      return load(WANTED_KEY)
-        ? 'No report from the watch'
-        : 'Not started. Press Start'
-    }
-    return s.destroyed
+    if (this.stopPressedAt) return 'Stopped. Press Start'
+    // A status saved before the last start says nothing about the service now
+    const started = load(STARTED_KEY)
+    if (started && !(s.at >= started))
+      return `Started ${clock(started)}\nNo status saved yet`
+    if (!s.at) return 'Not started. Press Start'
+    if (!s.destroyed) return `No reports since ${clock(s.at)}\nPress Start`
+    return load(WANTED_KEY)
       ? `Ended by the watch ${clock(s.at)}\nPress Start`
-      : `No reports since ${clock(s.at)}\nPress Start`
+      : 'Stopped. Press Start'
   },
   refresh() {
     const s = load(STATUS_KEY) || {}
     const now = this.time.getTime()
     const reading = readSensor(this.heartRate, this.wear, null, now)
-    this.clockText.setProperty(hmUI.prop.TEXT, clock(now) + this.version)
+    this.clockText.setProperty(hmUI.prop.TEXT, `${clock(now)}  v${VERSION}`)
     // Only the service knows that a value has not changed for too long
     const stale = this.isAlive(s) && s.hr === null
     const hr = stale ? null : reading.hr

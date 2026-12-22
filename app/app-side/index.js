@@ -43,7 +43,9 @@ AppSideService(
         this.record(`watch restarted: ${data.prev}`, EVENTS_KEY)
       }
       const { hr } = data
-      this.record(hr ? `received hr=${hr}` : 'no measurement')
+      // The phone's own note of which run sent it and why: the watch's lines can be lost
+      const from = `(run ${new Date(data.run).toTimeString().slice(0, 8)} by ${data.by}, ${data.trigger})`
+      this.record(`${hr ? `received hr=${hr}` : 'no measurement'} ${from}`)
       // The watch repeats lines until it gets a reply, so skip the ones already recorded
       const logs = data.logs || []
       for (const [at, line] of logs) {

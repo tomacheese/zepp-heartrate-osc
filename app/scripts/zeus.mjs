@@ -16,6 +16,8 @@ function latestTag() {
 
 const file = new URL('../app.json', import.meta.url)
 const original = readFileSync(file, 'utf8')
+const versionFile = new URL('../shared/version.js', import.meta.url)
+const originalVersion = readFileSync(versionFile, 'utf8')
 const version = /^v(\d+)\.(\d+)\.(\d+)$/.exec(latestTag())
 if (version) {
   const [, major, minor, patch] = version.map(Number)
@@ -26,6 +28,11 @@ if (version) {
     name: `${major}.${minor}.${patch}`,
   }
   writeFileSync(file, JSON.stringify(app, null, 2))
+  // getPackageInfo() in the App Service returns no version
+  writeFileSync(
+    versionFile,
+    originalVersion.replace('0.0.0', () => app.app.version.name)
+  )
   console.log(`app version ${app.app.version.name}`)
 } else {
   console.log('No release tag found: building as 0.0.0')
@@ -41,4 +48,5 @@ try {
   process.exitCode = zeus.status ?? 1
 } finally {
   writeFileSync(file, original)
+  writeFileSync(versionFile, originalVersion)
 }

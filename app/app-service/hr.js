@@ -1,6 +1,5 @@
 import { appPlugin } from '@zeppos/zml/3.0/module/messaging/plugin/app'
 import { notify } from '@zos/notification'
-import { getPackageInfo } from '@zos/app'
 import { getAllAppServices } from '@zos/app-service'
 import { HeartRate, Time, Wear } from '@zos/sensor'
 import { LocalStorage } from '@zos/storage'
@@ -14,6 +13,7 @@ import {
   UNSENT_KEY,
   WANTED_KEY,
 } from '../shared/hr'
+import { VERSION } from '../shared/version'
 
 const logger = log.getLogger('hr-service')
 const errorText = (e) => String((e && e.message) || e)
@@ -43,7 +43,8 @@ const listed = () => {
 }
 
 AppService({
-  onInit() {
+  onInit(param = 'unknown') {
+    this.by = param
     this.time = new Time()
     // Identifies this run to the phone
     const now = this.time.getTime()
@@ -75,9 +76,7 @@ AppService({
     this.zml.onCreate()
     // Debug records that the phone has not confirmed yet, saved so that a later run can still deliver them
     this.unsent = load(UNSENT_KEY) || []
-    this.keep(
-      `service started v${getPackageInfo()?.version?.name}, listed ${listed()}`
-    )
+    this.keep(`service started v${VERSION} by ${this.by}, listed ${listed()}`)
     // An exception while receiving must not take the whole service down
     const transport = this.zml.messaging.transport
     const receive = transport.onFragmentData.bind(transport)
@@ -144,6 +143,8 @@ AppService({
             method: 'HR',
             hr: this.hr,
             run: this.startedAt,
+            by: this.by,
+            trigger,
             prev: this.prev,
             logs: this.unsent,
           })

@@ -1,5 +1,6 @@
 export const SERVICE_FILE = 'app-service/hr'
 export const STATUS_KEY = 'status'
+export const STARTED_KEY = 'started' // when the page last called start()
 export const WANTED_KEY = 'wanted' // true from Start until Stop
 export const UNSENT_KEY = 'unsent' // the service's undelivered debug records
 export const DEBUG_KEY = 'debug' // the watch's copy of the phone's debug switch

@@ -22,7 +22,7 @@ register({
     export const start = ({ file }) => { globalThis.sim.starts++; globalThis.sim.services = [file]; return 0 }
     export const stop = ({ complete_func }) => { globalThis.sim.services = []; complete_func?.({ result: true }) }`,
   '@zos/app':
-    "export const getPackageInfo = () => ({ version: { name: '1.2.3' } })\nexport const queryPermission = () => [2]\nexport const requestPermission = () => {}",
+    'export const queryPermission = () => [2]\nexport const requestPermission = () => {}',
   '@zos/storage': `
     export class LocalStorage {
       getItem(k) { return globalThis.sim.store[k] }
@@ -57,7 +57,7 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   open()
   assert.equal(screen(), 'Not started. Press Start')
   assert.equal(sim.starts, 0) // Start has not been pressed
-  page.startService()
+  page.startService('button')
   page.refresh()
   assert.equal(sim.starts, 1)
   assert.equal(screen(), 'Connecting')
@@ -67,7 +67,7 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   assert.equal(sim.texts.at(-1), 'Sending\nLast sent 21:49')
   assert.equal(sim.texts.at(-2), 'HR 67')
   open()
-  page.startService()
+  page.startService('button')
   assert.equal(sim.starts, 1)
 
   save({ ...status, link: 'pc' })
@@ -79,20 +79,29 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   assert.equal(sim.texts.at(-2), 'HR --')
 
   // Nothing saved for too long: not known to be stopped
+  sim.store.started = now - 20 * 60_000
   page.startedAt = 0
   save({ ...status, at: now - 10 * 60_000 })
   assert.equal(screen(), 'No reports since 21:40')
   save({ ...status, destroyed: true })
   assert.equal(screen(), 'Ended by the watch 21:50')
   save(undefined)
-  assert.equal(screen(), 'No report from the watch')
+  assert.equal(screen(), 'Started 21:30') // nothing saved since that start
   save({ ...status, at: now - 10 * 60_000 })
   open()
   assert.equal(sim.starts, 2) // restarted on opening
 
   // A listed service that reports nothing does not block Start
   sim.services = ['app-service/hr']
-  page.startService()
+  page.startService('button')
+  assert.equal(sim.starts, 3)
+
+  // The end of the previous run, still saved, is not shown after a new start
+  page.startedAt = 0
+  save({ ...status, at: now - 60_000, destroyed: true })
+  assert.equal(screen(), 'Started 21:50')
+  // Opening the screen leaves a listed service alone
+  open()
   assert.equal(sim.starts, 3)
 
   page.stopService()

@@ -37,8 +37,6 @@ const stubs = {
         globalThis.sim.store[k] = v
       }
     }`,
-  '@zos/app':
-    "export const getPackageInfo = () => ({ version: { name: '1.2.3' } })",
   '@zos/app-service':
     "export const getAllAppServices = () => ['app-service/hr']",
   '@zos/utils': 'export const log = { getLogger: () => ({ log() {} }) }',
@@ -152,9 +150,9 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   // A lost first shake is resent after counting unanswered sends
   sim.dropShake = true
   const settle = () => new Promise((r) => setTimeout(r, 50)) // wait for the fake BLE to deliver
-  service.onInit()
+  service.onInit('button')
   // A fresh watch does not know the debug switch yet, and records until the phone answers
-  assert.match(service.unsent[0][1], / service started v1\.2\.3, /)
+  assert.match(service.unsent[0][1], / service started v0\.0\.0 by button, /)
   await settle()
   sim.tick()
   await settle()
@@ -232,6 +230,11 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   sim.tick()
   await until(() => sim.notices.at(-1) === 'sent OK')
   assert.ok(diag.some((d) => d.includes('POST OK')))
+  assert.ok(
+    diag.some((d) =>
+      / received hr=70 \(run [\d:]{8} by button, minute\)$/.test(d)
+    )
+  )
   // The raw sensor values are recorded from the next run on
   sim.tick()
   await until(() => diag.some((d) => d.includes('last=70 worn=true')))

@@ -79,13 +79,13 @@ export function describeLine(line) {
       : 'it sent an end signal'
     return `${time} The watch service restarted. The previous run was last seen at ${r[1]} ${STEPS[r[2]] || 'at an unknown step'}, and ${how}`
   }
-  if (text === 'no measurement')
-    return `${time} The watch has no current measurement`
+  if ((r = text.match(/^no measurement( \(.*\))?$/)))
+    return `${time} The watch has no current measurement${r[1] || ''}`
   if ((r = text.match(/^CHECK (.*)$/))) {
     return `${time} ${r[1] === 'OK' ? 'The PC is reachable' : `Could not reach the PC: ${describeError(r[1])}`}`
   }
-  if ((r = text.match(/^received hr=(\d+)$/)))
-    return `${time} Received heart rate ${r[1]}`
+  if ((r = text.match(/^received hr=(\d+)( \(.*\))?$/)))
+    return `${time} Received heart rate ${r[1]}${r[2] || ''}`
   if ((r = text.match(/^POST (.*)$/))) {
     return `${time} ${r[1] === 'OK' ? 'Sent to the PC' : `Could not send to the PC: ${describeError(r[1])}`}`
   }
