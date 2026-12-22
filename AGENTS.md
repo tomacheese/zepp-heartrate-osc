@@ -2,8 +2,7 @@
 
 ## Language
 
-- All repository text is written in **English**: commit messages, PR/Issue titles and bodies, review comments, code comments, XML doc comments and documentation.
-- Exception: the UI strings of the Zepp settings page (`app/setting/`, `app/shared/view.js`) are intentionally Japanese.
+- All repository text, including user-facing UI strings, is written in **English**: commit messages, PR/Issue titles and bodies, review comments, code comments, XML doc comments and documentation.
 
 ## Overview
 

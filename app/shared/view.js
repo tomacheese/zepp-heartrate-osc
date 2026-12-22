@@ -1,54 +1,52 @@
 // Japanese text for the settings page: URL problems, send errors and side service log lines
 
 export function urlProblem(url) {
-  if (!url) return 'URL が空です'
-  if (/[^\x21-\x7E]/.test(url))
-    return '全角文字か空白が混ざっています。半角で入力してください'
-  if (!/^https?:\/\//.test(url)) return '先頭に http:// を付けてください'
+  if (!url) return 'The URL is empty'
+  if (/[^\x21-\x7E]/.test(url)) return 'Remove spaces and full-width characters'
+  if (!/^https?:\/\//.test(url)) return 'Start the URL with http://'
   const m = url.match(/^https?:\/\/([^/:]+)(?::(\d+))?(\/.*)?$/)
-  if (!m) return 'http://192.0.2.10:8787/hr のような形で入力してください'
+  if (!m) return 'Enter a URL like http://192.0.2.10:8787/hr'
   if (
     /^[\d.]+$/.test(m[1]) &&
     !/^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)$/.test(m[1])
   ) {
-    return 'IP アドレスの数字を確認してください'
+    return 'Check the numbers of the IP address'
   }
-  if (!m[2]) return 'ポート番号がありません（通常は :8787）'
+  if (!m[2]) return 'The port number is missing (usually :8787)'
   if (Number(m[2]) < 1 || Number(m[2]) > 65_535)
-    return 'ポート番号は 1〜65535 です'
-  if (m[3] !== '/hr') return '末尾は /hr にしてください'
+    return 'The port number must be 1 to 65535'
+  if (m[3] !== '/hr') return 'End the URL with /hr'
   return ''
 }
 
 export function describeError(error) {
   const waited = error.match(/\((\d+(?:\.\d+)?)s\)$/)
   if (waited && Number(waited[1]) >= 9) {
-    return 'PC から返事がありません。中継ソフトの起動、ファイアウォール、同じ Wi-Fi かを確認してください'
+    return 'No answer from the PC. Check that the relay is running, the firewall, and that both are on the same Wi-Fi'
   }
   const http = error.match(/^HTTP (\d+)$/)
   return http
-    ? `PC には届きましたが、受け付けられませんでした（番号 ${http[1]}）。URL を確認してください`
-    : `接続できませんでした（${error.replace(/ \([\d.]+s\)$/, '')}）`
+    ? `The PC was reached but rejected the request (HTTP ${http[1]}). Check the URL`
+    : `Could not connect (${error.replace(/ \([\d.]+s\)$/, '')})`
 }
 
 const STEPS = {
-  read: '心拍の読み取り後',
-  calling: '送信の途中',
-  called: '返事を待っている間',
-  replied: '次の送信を待っている間',
-  call: '送信の失敗後',
-  receive: '受信の失敗後',
-  tick: '処理の失敗後',
+  read: 'after reading the heart rate',
+  calling: 'while sending',
+  called: 'while waiting for a reply',
+  replied: 'while waiting for the next send',
+  call: 'after a failed send',
+  receive: 'after a failed receive',
+  tick: 'after a processing error',
 }
 
 export function describeLine(line) {
   const m = line.match(/^((?:\d+\/\d+ )?\d\d:\d\d:\d\d) (.*)$/)
   if (!m) return line
   const [, time, text] = m
-  if (text === 'side service started')
-    return `${time} スマホ側の処理が始まりました`
+  if (text === 'side service started') return `${time} The phone side started`
   if (text === 'watch service destroyed')
-    return `${time} 時計の常駐が終了しました（Stop を押した場合も含みます）`
+    return `${time} The watch service ended (also after pressing Stop)`
   let r
   if (
     (r = text.match(
@@ -56,17 +54,17 @@ export function describeLine(line) {
     ))
   ) {
     const how = r[3]
-      ? '終了の合図なしで止まっていました'
-      : '終了の合図がありました'
-    return `${time} 時計の常駐が再開。前回は ${r[1]} の「${STEPS[r[2]] || '不明な段階'}」が最後で、${how}`
+      ? 'it stopped without an end signal'
+      : 'it sent an end signal'
+    return `${time} The watch service restarted. The previous run was last seen at ${r[1]} ${STEPS[r[2]] || 'at an unknown step'}, and ${how}`
   }
   if ((r = text.match(/^received hr=(\d+)$/)))
-    return `${time} 心拍 ${r[1]} を受信`
+    return `${time} Received heart rate ${r[1]}`
   if ((r = text.match(/^POST (.*)$/))) {
-    return `${time} ${r[1] === 'OK' ? 'PC へ送信しました' : `PC へ送れませんでした: ${describeError(r[1])}`}`
+    return `${time} ${r[1] === 'OK' ? 'Sent to the PC' : `Could not send to the PC: ${describeError(r[1])}`}`
   }
   if ((r = text.match(/^GET "[^"]*" (.*)$/))) {
-    return `${time} 接続テスト${r[1] === 'OK' ? '成功' : `失敗: ${describeError(r[1])}`}`
+    return `${time} Connection test ${r[1] === 'OK' ? 'succeeded' : `failed: ${describeError(r[1])}`}`
   }
   return line
 }

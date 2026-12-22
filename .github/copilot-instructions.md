@@ -12,6 +12,5 @@ Project overview, commands and constraints are in [`AGENTS.md`](../AGENTS.md). W
 
 ## Known non-issues (do not flag)
 
-- Japanese UI strings of the Zepp settings page are intentional.
 - The relay uses plain HTTP without authentication by design (LAN only).
 - A failed POST is not retried: the next minute sends a newer value.

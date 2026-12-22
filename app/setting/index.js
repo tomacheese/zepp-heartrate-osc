@@ -19,7 +19,7 @@ const SUPPORT = { fontSize: '12px', lineHeight: '16px', color: SUB }
 const ROW = { minHeight: '56px', boxSizing: 'border-box', padding: '12px 16px' }
 
 const text = (value, style) =>
-  View({ style: { ...BODY, color: INK, wordBreak: 'break-all', ...style } }, [
+  View({ style: { ...BODY, color: INK, wordBreak: 'break-word', ...style } }, [
     value,
   ])
 const row = (children) =>
@@ -95,23 +95,23 @@ function statusRows(state) {
   // The watch sends every minute, so warn after a gap of more than 3 minutes
   const stale = hrAt && Date.now() - hrAt > 3 * 60 * 1000
   return [
-    item('心拍', hr ? String(hr) : 'まだ届いていません'),
+    item('Heart rate', hr ? String(hr) : 'Not received yet'),
     ...(hrAt
       ? [
           item(
-            '時計から受信',
+            'Last from watch',
             clock(hrAt),
             stale
-              ? '3 分以上、時計から届いていません。時計の画面を確認してください'
+              ? 'Nothing from the watch for over 3 minutes. Check the watch screen'
               : ''
           ),
         ]
       : []),
     item(
-      'PC への送信',
+      'Send to PC',
       send
-        ? `${send.error ? '失敗' : '成功'} ${clock(send.at)}`
-        : 'まだありません',
+        ? `${send.error ? 'Failed' : 'OK'} ${clock(send.at)}`
+        : 'Nothing sent yet',
       send && send.error ? describeError(send.error) : ''
     ),
   ]
@@ -120,22 +120,14 @@ function statusRows(state) {
 function testRow(test, ping) {
   if (ping && (!test || test.id !== ping)) {
     return Date.now() - Number(ping) < 20_000
-      ? item(
-          '結果',
-          '確認中です…',
-          '変わらないときは、この画面を開き直してください'
-        )
-      : item(
-          '結果',
-          '返事がありません',
-          'Zepp アプリを開き直して、もう一度押してください'
-        )
+      ? item('Result', 'Checking…', 'If this does not change, reopen this page')
+      : item('Result', 'No answer', 'Reopen the Zepp app and try again')
   }
-  if (!test) return item('結果', 'まだ試していません')
+  if (!test) return item('Result', 'Not tested yet')
   return item(
-    '結果',
-    `${test.error ? '失敗' : '成功'} ${clock(test.at)}`,
-    test.error ? describeError(test.error) : 'PC に届きました'
+    'Result',
+    `${test.error ? 'Failed' : 'OK'} ${clock(test.at)}`,
+    test.error ? describeError(test.error) : 'The PC was reached'
   )
 }
 
@@ -145,8 +137,8 @@ AppSettingsPage({
     const urlNote =
       urlProblem(url) ||
       (url === DEFAULT_URL
-        ? '初期値のままです。PC のアドレスに変えてください'
-        : '保存されています')
+        ? 'This is the default. Change it to the address of your PC'
+        : 'Saved')
     const state = JSON.parse(settingsStorage.getItem(STATE_KEY) || '{}')
     const records = (key, count) => {
       const lines = (settingsStorage.getItem(key) || '')
@@ -155,12 +147,12 @@ AppSettingsPage({
         .slice(0, count)
       return lines.length > 0
         ? lines.map((l) => record(describeLine(l)))
-        : [row([text('ありません', { color: SUB })])]
+        : [row([text('None', { color: SUB })])]
     }
 
     return View({ style: { background: '#ffffff', paddingBottom: '32px' } }, [
-      group('現在の状態', statusRows(state)),
-      group('接続先（PC の中継ソフト）', [
+      group('Current status', statusRows(state)),
+      group('Destination (relay on the PC)', [
         row([
           text('URL'),
           text(url, { ...SUPPORT, marginTop: '4px' }),
@@ -168,7 +160,7 @@ AppSettingsPage({
         ]),
         actionRow(
           TextInput({
-            label: 'URL を編集',
+            label: 'Edit URL',
             value: url,
             placeholder: DEFAULT_URL,
             labelStyle: ACTION,
@@ -178,10 +170,10 @@ AppSettingsPage({
           })
         ),
       ]),
-      group('接続テスト（時計は使いません）', [
+      group('Connection test (without the watch)', [
         actionRow(
           Button({
-            label: 'PC につながるか試す',
+            label: 'Test the connection to the PC',
             style: ACTION,
             onClick: () =>
               settingsStorage.setItem(PING_KEY, String(Date.now())),
@@ -189,8 +181,8 @@ AppSettingsPage({
         ),
         testRow(state.test, settingsStorage.getItem(PING_KEY)),
       ]),
-      group('停止と再開の記録', records(EVENTS_KEY, 8)),
-      group('直近の動き', records(DIAG_KEY, 5)),
+      group('Stops and restarts', records(EVENTS_KEY, 8)),
+      group('Recent activity', records(DIAG_KEY, 5)),
     ])
   },
 })

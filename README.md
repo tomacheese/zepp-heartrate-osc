@@ -110,10 +110,8 @@ Choose your watch. A QR code appears in the terminal. Enable developer mode in t
 
 ### 5. Configure
 
-The settings page of the mini program is in Japanese.
-
-1. In the Zepp app, open the settings of the "HR OSC" mini program, tap `URL を編集` (edit URL), and enter `http://<PC IP address>:8787/hr`.
-2. Tap `PC につながるか試す` (test the connection to the PC). `成功` means success, `失敗` means failure.
+1. In the Zepp app, open the settings of the "HR OSC" mini program, tap `Edit URL`, and enter `http://<PC IP address>:8787/hr`.
+2. Tap `Test the connection to the PC`. The result shows `OK` or `Failed`.
 3. Set the automatic heart rate monitoring interval of the watch to 1 minute.
 4. Turn off battery optimization for the Zepp app on the phone.
 
