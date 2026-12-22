@@ -157,10 +157,17 @@ Page({
       return s.link === 'ok' ? 'Sending' : 'Connecting'
     }
     if (this.isRecent(this.startedAt)) return 'Connecting'
-    // Say Stopped only on evidence: the service cannot save while the screen is on
-    if (this.stopPressedAt) return 'Stopped'
-    if (!load(WANTED_KEY) && (!s.at || s.destroyed)) return 'Stopped'
-    return 'No report from the watch'
+    // Silence is not taken as a stop: the service cannot save while the screen is on
+    if (this.stopPressedAt || (s.at && !load(WANTED_KEY)))
+      return 'Stopped. Press Start'
+    if (!s.at) {
+      return load(WANTED_KEY)
+        ? 'No report from the watch'
+        : 'Not started. Press Start'
+    }
+    return s.destroyed
+      ? `Ended by the watch ${clock(s.at)}\nPress Start`
+      : `No reports since ${clock(s.at)}\nPress Start`
   },
   refresh() {
     const s = load(STATUS_KEY) || {}

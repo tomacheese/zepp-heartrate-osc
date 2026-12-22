@@ -60,7 +60,7 @@ test('settings page', async () => {
   const empty = render({})
   assert.match(empty, /This is the default/)
   assert.match(empty, /Not tested yet/)
-  assert.match(empty, /No contact yet/)
+  assert.match(empty, /Not started/)
   assert.match(empty, /Debug mode: Off/)
   assert.ok(!empty.includes('Recent activity'))
 
@@ -116,7 +116,7 @@ test('settings page', async () => {
   const gone = render({
     state: JSON.stringify({ hr: 67, hrAt: old, watchAt: old, measuring: true }),
   })
-  assert.match(gone, /Not connected/)
+  assert.match(gone, /Lost contact/)
   assert.match(gone, /Last value 67/)
   const off = render({
     state: JSON.stringify({ hr: 67, hrAt: old, watchAt: at, measuring: false }),

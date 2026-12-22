@@ -143,6 +143,7 @@ AppService({
           .call({
             method: 'HR',
             hr: this.hr,
+            run: this.startedAt,
             prev: this.prev,
             logs: this.unsent,
           })
@@ -200,23 +201,22 @@ AppService({
       this.debug ? 'service destroyed' : null
     )
     if (!this.zml) return
-    if (this.debug) {
-      try {
-        // The connection closes right after this, so send directly instead of call(), which waits for a shake (type 3 = one-way)
-        this.zml.messaging.transport.sendJson({
-          json: {
-            method: 'STOPPED',
-            // The page clears this before it stops the service
-            reason: load(WANTED_KEY) ? 'by the watch' : 'by Stop',
-            run: this.startedAt,
-          },
-          type: 3,
-          contentType: 2,
-          dataType: 0,
-        })
-      } catch (error) {
-        logger.log(`stop message failed: ${error}`)
-      }
+    // Sent without debug mode too: the settings page tells a stop from lost contact by it
+    try {
+      // The connection closes right after this, so send directly instead of call(), which waits for a shake (type 3 = one-way)
+      this.zml.messaging.transport.sendJson({
+        json: {
+          method: 'STOPPED',
+          // The page clears this before it stops the service
+          reason: load(WANTED_KEY) ? 'by the watch' : 'by Stop',
+          run: this.startedAt,
+        },
+        type: 3,
+        contentType: 2,
+        dataType: 0,
+      })
+    } catch (error) {
+      logger.log(`stop message failed: ${error}`)
     }
     try {
       this.zml.onDestroy()

@@ -243,6 +243,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   service.onDestroy() // the same run ending twice is recorded once
   await until(() => diag.some((d) => d.includes('watch service destroyed')))
   assert.equal(sim.store.status.destroyed, true)
+  await until(() => state.ended?.run === state.run)
   // Records that an earlier run could not deliver are sent by the next one
   sim.store.unsent = [[Date.now() + 1, 'watch 00:00:00 kept line']]
   service.onInit()

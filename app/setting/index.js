@@ -98,13 +98,31 @@ const group = (title, children) =>
   ])
 const clock = (at) => new Date(at).toTimeString().slice(0, 8)
 
-function statusRows(state) {
-  const { hr, hrAt, watchAt, measuring, send } = state
+// What the watch service is doing, as far as the phone has heard, and what to do about it
+function watchStatus({ watchAt, run, ended, measuring, send }) {
+  if (!watchAt) return ['Not started', 'Press Start on the watch']
+  const last = `Last contact ${clock(watchAt)}`
+  // Matched by run: an earlier run's end signal can arrive after the next run's first report
+  if (ended && ended.run === run) {
+    return ended.byStop
+      ? ['Stopped', `Stop was pressed. ${last}`]
+      : ['Ended by the watch', `Press Start on the watch. ${last}`]
+  }
   // The watch reports every minute, so more than 3 minutes of silence means it is disconnected
-  const silent = !watchAt || Date.now() - watchAt > 3 * 60 * 1000
-  const current = !silent && measuring && hr
-  let watch = measuring ? 'Connected' : 'Not measuring'
-  if (silent) watch = watchAt ? 'Not connected' : 'No contact yet'
+  if (Date.now() - watchAt > 3 * 60 * 1000) {
+    return [
+      'Lost contact',
+      `${last}. Check Bluetooth, then press Start on the watch`,
+    ]
+  }
+  if (!measuring) return ['Not measuring', last]
+  return [send && !send.error ? 'Sending' : 'Connected', last]
+}
+
+function statusRows(state) {
+  const { hr, hrAt, send } = state
+  const [watch, watchNote] = watchStatus(state)
+  const current = (watch === 'Sending' || watch === 'Connected') && hr
   return [
     item(
       'Heart rate',
@@ -113,13 +131,7 @@ function statusRows(state) {
         ? `${current ? 'Received' : `Last value ${hr} at`} ${clock(hrAt)}`
         : ''
     ),
-    item(
-      'Watch',
-      watch,
-      watchAt
-        ? `Last contact ${clock(watchAt)}${silent ? '. Check Bluetooth and that the service is started' : ''}`
-        : ''
-    ),
+    item('Watch', watch, watchNote),
     item(
       'Send to PC',
       send

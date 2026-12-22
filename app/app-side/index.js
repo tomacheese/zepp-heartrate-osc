@@ -28,6 +28,9 @@ AppSideService(
         // The same run can report its end twice
         if (data.run && data.run === this.lastStoppedRun) return
         this.lastStoppedRun = data.run
+        this.update({
+          ended: { run: data.run, byStop: data.reason === 'by Stop' },
+        })
         return this.record(
           `watch service destroyed ${data.reason} (run of ${new Date(data.run).toTimeString().slice(0, 8)})`,
           EVENTS_KEY
@@ -50,6 +53,7 @@ AppSideService(
       }
       this.update({
         watchAt: Date.now(),
+        run: data.run,
         measuring: !!hr,
         ...(hr && { hr, hrAt: Date.now() }),
       })

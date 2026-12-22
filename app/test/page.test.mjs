@@ -55,7 +55,7 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   }
 
   open()
-  assert.equal(screen(), 'Stopped')
+  assert.equal(screen(), 'Not started. Press Start')
   assert.equal(sim.starts, 0) // Start has not been pressed
   page.startService()
   page.refresh()
@@ -81,7 +81,12 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   // Nothing saved for too long: not known to be stopped
   page.startedAt = 0
   save({ ...status, at: now - 10 * 60_000 })
+  assert.equal(screen(), 'No reports since 21:40')
+  save({ ...status, destroyed: true })
+  assert.equal(screen(), 'Ended by the watch 21:50')
+  save(undefined)
   assert.equal(screen(), 'No report from the watch')
+  save({ ...status, at: now - 10 * 60_000 })
   open()
   assert.equal(sim.starts, 2) // restarted on opening
 
@@ -94,7 +99,7 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   save(status)
   sim.now = new Date(now + 500)
   page.refresh()
-  assert.equal(screen(), 'Stopped')
+  assert.equal(screen(), 'Stopped. Press Start')
   open()
   assert.equal(sim.starts, 3) // no restart after Stop
 })
