@@ -31,7 +31,8 @@ AppSideService(
       res(null, {
         heard: ago(s.watchAt),
         sent: ago(s.sentAt),
-        stopped: !!s.stoppedAt && s.stoppedAt >= s.watchAt,
+        // Matched by run: an earlier run's end signal can arrive after the next run's first report
+        stopped: !!s.stoppedRun && s.stoppedRun === s.run,
         measuring: !!s.measuring,
         error: s.send?.error || '',
       })
@@ -41,9 +42,9 @@ AppSideService(
         // The same run can report its end twice
         if (data.run && data.run === this.lastStoppedRun) return
         this.lastStoppedRun = data.run
-        this.update({ stoppedAt: Date.now() })
+        this.update({ stoppedRun: data.run })
         return this.record(
-          `watch service destroyed ${data.reason} (run of ${data.run})`,
+          `watch service destroyed ${data.reason} (run of ${new Date(data.run).toTimeString().slice(0, 8)})`,
           EVENTS_KEY
         )
       }
@@ -64,6 +65,7 @@ AppSideService(
       }
       this.update({
         watchAt: Date.now(),
+        run: data.run,
         measuring: !!hr,
         ...(hr && { hr, hrAt: Date.now() }),
       })

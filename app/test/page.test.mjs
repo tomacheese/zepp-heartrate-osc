@@ -28,7 +28,7 @@ register({
     export const start = ({ file }) => { globalThis.sim.starts++; globalThis.sim.services = [file]; return 0 }
     export const stop = () => { globalThis.sim.services = [] }`,
   '@zos/app':
-    'export const queryPermission = () => [2]\nexport const requestPermission = () => {}',
+    "export const getPackageInfo = () => ({ version: { name: '1.2.3' } })\nexport const queryPermission = () => [2]\nexport const requestPermission = () => {}",
   '@zos/storage': `
     export class LocalStorage {
       getItem(k) { return globalThis.sim.store[k] }
@@ -99,10 +99,15 @@ test('page shows what the phone heard from the service', async (t) => {
   assert.equal(screen(), 'Not measuring')
   sim.worn = 1
 
-  // Silent for too long and not listed
+  // Silent for too long: not known to be stopped
   page.startedAt = 0
   await ask({ ...heard, heard: 10 * 60_000 })
+  assert.equal(screen(), 'No report from the watch')
+  await ask({ ...heard, stopped: true })
   assert.equal(screen(), 'Stopped by the watch. Press Start')
+  await ask('unknown method')
+  assert.equal(screen(), 'Phone not connected')
+  await ask({ ...heard, heard: 10 * 60_000 })
   await open()
   assert.equal(sim.starts, 2) // restarted on opening
 

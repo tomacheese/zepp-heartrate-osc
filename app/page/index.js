@@ -1,7 +1,7 @@
 import { appPlugin } from '@zeppos/zml/3.0/module/messaging/plugin/app'
 import * as hmUI from '@zos/ui'
 import { start, stop, getAllAppServices } from '@zos/app-service'
-import { queryPermission, requestPermission } from '@zos/app'
+import { getPackageInfo, queryPermission, requestPermission } from '@zos/app'
 import { LocalStorage } from '@zos/storage'
 import { HeartRate, Time, Wear } from '@zos/sensor'
 import { getDeviceInfo } from '@zos/device'
@@ -82,6 +82,9 @@ Page({
     } catch (error) {
       console.log(`wear sensor unavailable: ${error}`)
     }
+    // Shows which build is installed
+    const version = getPackageInfo()?.version?.name
+    this.version = version ? `  v${version}` : ''
     this.note = ''
     this.startedAt = 0
     this.stopPressedAt = 0
@@ -111,11 +114,15 @@ Page({
       const now = this.time.getTime()
       const at = (ago) => (ago === null ? 0 : now - ago)
       this.asking = false
-      this.phone = phone && {
-        ...phone,
-        heardAt: at(phone.heard),
-        sentAt: at(phone.sent),
-      }
+      // Anything but an answer with these fields says nothing about the service
+      this.phone =
+        phone?.heard === undefined
+          ? null
+          : {
+              ...phone,
+              heardAt: at(phone.heard),
+              sentAt: at(phone.sent),
+            }
       // Once per opening: restart if Start was pressed and the service is no longer running
       if (this.checkRestart && load(WANTED_KEY) && granted()) {
         this.startService()
@@ -184,16 +191,19 @@ Page({
       if (!measuring || !p.measuring) return 'Not measuring'
       return p.sentAt && this.isRecent(p.sentAt) ? 'Sending' : 'Connecting'
     }
-    if (!load(WANTED_KEY)) return 'Stopped'
     if (this.isRecent(this.startedAt)) return 'Connecting'
-    return isRunning()
-      ? 'Running, but the phone hears nothing'
-      : 'Stopped by the watch. Press Start'
+    // Say Stopped only on evidence: silence alone does not tell whether the service runs
+    if (this.stopPressedAt) return 'Stopped'
+    if (p.stopped) {
+      return load(WANTED_KEY) ? 'Stopped by the watch. Press Start' : 'Stopped'
+    }
+    if (p.heard === null && !load(WANTED_KEY)) return 'Stopped'
+    return 'No report from the watch'
   },
   refresh() {
     const now = this.time.getTime()
     const reading = readSensor(this.heartRate, this.wear, null, now)
-    this.clockText.setProperty(hmUI.prop.TEXT, clock(now))
+    this.clockText.setProperty(hmUI.prop.TEXT, clock(now) + this.version)
     // Only the service knows that a value has not changed for too long
     const stale = this.isAlive() && !this.phone.measuring
     const hr = stale ? null : reading.hr

@@ -43,9 +43,9 @@ const listed = () => {
 AppService({
   onInit() {
     this.time = new Time()
-    // Tells the debug records which run of the service a line is about
+    // Identifies this run to the phone
     const now = this.time.getTime()
-    this.startedAt = new Date(now).toTimeString().slice(0, 8)
+    this.startedAt = now
     this.destroyed = false
     this.hr = null
     this.link = 'wait' // wait, ok, phone (no reply), pc (the phone cannot reach it)
@@ -136,6 +136,7 @@ AppService({
           .call({
             method: 'HR',
             hr: this.hr,
+            run: this.startedAt,
             prev: this.prev,
             logs: this.unsent,
           })
