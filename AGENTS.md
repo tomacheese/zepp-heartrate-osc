@@ -7,7 +7,7 @@
 
 ## Overview
 
-Sends the latest automatic heart rate measurement of an Amazfit Bip 6 to a PC once a minute and forwards it to VRChat over OSC (`/avatar/parameters/HR`, Int). Flow: watch (App Service) → Zepp app on the phone (Side Service) → HTTP POST → PC relay → OSC. See [`README.md`](README.md) for setup.
+Sends the latest automatic heart rate measurement of an Amazfit watch (verified on the Bip 6; other supported devices are listed in `README.md` and are unverified) to a PC once a minute and forwards it to VRChat over OSC (`/avatar/parameters/HR`, Int). Flow: watch (App Service) → Zepp app on the phone (Side Service) → HTTP POST → PC relay → OSC. See [`README.md`](README.md) for setup.
 
 ## Development commands
 

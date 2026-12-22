@@ -4,7 +4,10 @@
     "appId": 1000872,
     "appName": "HR OSC",
     "appType": "app",
-    "version": { "code": 9, "name": "0.1.7" },
+    "version": {
+      "code": 9,
+      "name": "0.1.7"
+    },
     "icon": "icon.png",
     "vender": "local",
     "description": "Send the latest heart rate to a PC relay every minute"
@@ -17,24 +20,355 @@
     "device:os.notification"
   ],
   "runtime": {
-    "apiVersion": { "compatible": "3.0", "target": "4.2", "minVersion": "3.0" }
+    "apiVersion": {
+      "compatible": "3.0",
+      "target": "4.2",
+      "minVersion": "3.0"
+    }
   },
   "targets": {
     "bip6": {
       "module": {
-        "page": { "pages": ["page/index"] },
-        "app-service": { "services": ["app-service/hr"] },
-        "app-side": { "path": "app-side/index" },
-        "setting": { "path": "setting/index" }
+        "page": {
+          "pages": ["page/index"]
+        },
+        "app-service": {
+          "services": ["app-service/hr"]
+        },
+        "app-side": {
+          "path": "app-side/index"
+        },
+        "setting": {
+          "path": "setting/index"
+        }
       },
       "platforms": [
-        { "name": "bip6", "deviceSource": 9765120 },
-        { "name": "bip6", "deviceSource": 9765121 },
-        { "name": "bip6", "deviceSource": 10158337 }
+        {
+          "name": "bip6",
+          "deviceSource": 9765120
+        },
+        {
+          "name": "bip6",
+          "deviceSource": 9765121
+        },
+        {
+          "name": "bip6",
+          "deviceSource": 10158337
+        }
+      ],
+      "designWidth": 390
+    },
+    "round": {
+      "module": {
+        "page": {
+          "pages": ["page/index"]
+        },
+        "app-service": {
+          "services": ["app-service/hr"]
+        },
+        "app-side": {
+          "path": "app-side/index"
+        },
+        "setting": {
+          "path": "setting/index"
+        }
+      },
+      "platforms": [
+        {
+          "name": "round",
+          "deviceSource": 11141376
+        },
+        {
+          "name": "round",
+          "deviceSource": 11141377
+        },
+        {
+          "name": "round",
+          "deviceSource": 11141379
+        },
+        {
+          "name": "round",
+          "deviceSource": 11075840
+        },
+        {
+          "name": "round",
+          "deviceSource": 11075841
+        },
+        {
+          "name": "round",
+          "deviceSource": 9961728
+        },
+        {
+          "name": "round",
+          "deviceSource": 9961729
+        },
+        {
+          "name": "round",
+          "deviceSource": 11010304
+        },
+        {
+          "name": "round",
+          "deviceSource": 11010305
+        },
+        {
+          "name": "round",
+          "deviceSource": 11010307
+        },
+        {
+          "name": "round",
+          "deviceSource": 10944768
+        },
+        {
+          "name": "round",
+          "deviceSource": 10944769
+        },
+        {
+          "name": "round",
+          "deviceSource": 10944771
+        },
+        {
+          "name": "round",
+          "deviceSource": 10948867
+        },
+        {
+          "name": "round",
+          "deviceSource": 10879232
+        },
+        {
+          "name": "round",
+          "deviceSource": 10879233
+        },
+        {
+          "name": "round",
+          "deviceSource": 10879235
+        },
+        {
+          "name": "round",
+          "deviceSource": 10813697
+        },
+        {
+          "name": "round",
+          "deviceSource": 10813699
+        },
+        {
+          "name": "round",
+          "deviceSource": 10682624
+        },
+        {
+          "name": "round",
+          "deviceSource": 10682625
+        },
+        {
+          "name": "round",
+          "deviceSource": 10682627
+        },
+        {
+          "name": "round",
+          "deviceSource": 10551552
+        },
+        {
+          "name": "round",
+          "deviceSource": 10551553
+        },
+        {
+          "name": "round",
+          "deviceSource": 10551555
+        },
+        {
+          "name": "round",
+          "deviceSource": 9568512
+        },
+        {
+          "name": "round",
+          "deviceSource": 9568513
+        },
+        {
+          "name": "round",
+          "deviceSource": 9568515
+        },
+        {
+          "name": "round",
+          "deviceSource": 8913152
+        },
+        {
+          "name": "round",
+          "deviceSource": 8913153
+        },
+        {
+          "name": "round",
+          "deviceSource": 8913155
+        },
+        {
+          "name": "round",
+          "deviceSource": 8913159
+        },
+        {
+          "name": "round",
+          "deviceSource": 10092800
+        },
+        {
+          "name": "round",
+          "deviceSource": 10092801
+        },
+        {
+          "name": "round",
+          "deviceSource": 10092803
+        },
+        {
+          "name": "round",
+          "deviceSource": 10092807
+        },
+        {
+          "name": "round",
+          "deviceSource": 8716544
+        },
+        {
+          "name": "round",
+          "deviceSource": 8716545
+        },
+        {
+          "name": "round",
+          "deviceSource": 8716547
+        },
+        {
+          "name": "round",
+          "deviceSource": 8388864
+        },
+        {
+          "name": "round",
+          "deviceSource": 8388865
+        },
+        {
+          "name": "round",
+          "deviceSource": 8519936
+        },
+        {
+          "name": "round",
+          "deviceSource": 8519937
+        },
+        {
+          "name": "round",
+          "deviceSource": 8519939
+        },
+        {
+          "name": "round",
+          "deviceSource": 8126720
+        },
+        {
+          "name": "round",
+          "deviceSource": 8126721
+        },
+        {
+          "name": "round",
+          "deviceSource": 8192256
+        },
+        {
+          "name": "round",
+          "deviceSource": 8192257
+        },
+        {
+          "name": "round",
+          "deviceSource": 6553856
+        },
+        {
+          "name": "round",
+          "deviceSource": 6553857
+        },
+        {
+          "name": "round",
+          "deviceSource": 7930112
+        },
+        {
+          "name": "round",
+          "deviceSource": 7930113
+        },
+        {
+          "name": "round",
+          "deviceSource": 7864577
+        },
+        {
+          "name": "round",
+          "deviceSource": 414
+        },
+        {
+          "name": "round",
+          "deviceSource": 415
+        }
+      ],
+      "designWidth": 480
+    },
+    "square": {
+      "module": {
+        "page": {
+          "pages": ["page/index"]
+        },
+        "app-service": {
+          "services": ["app-service/hr"]
+        },
+        "app-side": {
+          "path": "app-side/index"
+        },
+        "setting": {
+          "path": "setting/index"
+        }
+      },
+      "platforms": [
+        {
+          "name": "square",
+          "deviceSource": 11206915
+        },
+        {
+          "name": "square",
+          "deviceSource": 10223872
+        },
+        {
+          "name": "square",
+          "deviceSource": 10223873
+        },
+        {
+          "name": "square",
+          "deviceSource": 10223875
+        },
+        {
+          "name": "square",
+          "deviceSource": 8782081
+        },
+        {
+          "name": "square",
+          "deviceSource": 8782088
+        },
+        {
+          "name": "square",
+          "deviceSource": 8782089
+        },
+        {
+          "name": "square",
+          "deviceSource": 8323328
+        },
+        {
+          "name": "square",
+          "deviceSource": 8323329
+        },
+        {
+          "name": "square",
+          "deviceSource": 8257793
+        },
+        {
+          "name": "square",
+          "deviceSource": 7995648
+        },
+        {
+          "name": "square",
+          "deviceSource": 7995649
+        }
       ],
       "designWidth": 390
     }
   },
-  "i18n": { "en-US": { "appName": "HR OSC" } },
+  "i18n": {
+    "en-US": {
+      "appName": "HR OSC"
+    }
+  },
   "defaultLanguage": "en-US"
 }

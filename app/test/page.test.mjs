@@ -21,7 +21,8 @@ register({
       setItem(k, v) { globalThis.sim.store[k] = v }
     }`,
   '@zos/sensor': 'export class HeartRate { getLast() { return 87 } }',
-  '@zos/utils': 'export const px = (v) => v',
+  '@zos/device':
+    'export const getDeviceInfo = () => ({ width: 390, height: 450 })',
 })
 
 test('page restarts the service only while it is wanted', async (t) => {

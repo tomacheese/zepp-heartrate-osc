@@ -1,6 +1,6 @@
 # zepp-heartrate-osc
 
-Sends the heart rate recorded by the automatic monitoring of an Amazfit Bip 6 to a PC once a minute, and forwards it to VRChat over OSC as `/avatar/parameters/HR` (Int).
+Sends the heart rate recorded by the automatic monitoring of an Amazfit watch (verified on the Bip 6) to a PC once a minute, and forwards it to VRChat over OSC as `/avatar/parameters/HR` (Int).
 
 ```text
 Watch (App Service) → Zepp app on the phone (Side Service) → HTTP POST → PC (relay) → OSC 127.0.0.1:9000
@@ -8,9 +8,42 @@ Watch (App Service) → Zepp app on the phone (Side Service) → HTTP POST → P
 
 This repository contains the mini program for the watch and the phone (`app/`) and the relay for the PC (`relay/`).
 
+## Supported devices
+
+| Device                     | Screen | Status                    |
+| -------------------------- | ------ | ------------------------- |
+| Amazfit Bip 6              | Square | Verified on real hardware |
+| Amazfit Active             | Square | Unverified                |
+| Amazfit Active 2 (Square)  | Square | Unverified                |
+| Amazfit Bip 5 Unity        | Square | Unverified                |
+| Amazfit Bip Max            | Square | Unverified                |
+| Amazfit Cheetah (Square)   | Square | Unverified                |
+| Amazfit GTS 4              | Square | Unverified                |
+| Amazfit Active 2 (Round)   | Round  | Unverified                |
+| Amazfit Active 3 Premium   | Round  | Unverified                |
+| Amazfit Active Edge        | Round  | Unverified                |
+| Amazfit Active Max         | Round  | Unverified                |
+| Amazfit Balance            | Round  | Unverified                |
+| Amazfit Balance 2          | Round  | Unverified                |
+| Amazfit Balance 3          | Round  | Unverified                |
+| Amazfit Balance Ultra      | Round  | Unverified                |
+| Amazfit Cheetah (Round)    | Round  | Unverified                |
+| Amazfit Cheetah 2 Pro      | Round  | Unverified                |
+| Amazfit Cheetah 2 Ultra    | Round  | Unverified                |
+| Amazfit Cheetah Pro        | Round  | Unverified                |
+| Amazfit Falcon             | Round  | Unverified                |
+| Amazfit GTR 4              | Round  | Unverified                |
+| Amazfit T-Rex 3            | Round  | Unverified                |
+| Amazfit T-Rex 3 Pro (44mm) | Round  | Unverified                |
+| Amazfit T-Rex 3 Pro (48mm) | Round  | Unverified                |
+| Amazfit T-Rex Ultra        | Round  | Unverified                |
+| Amazfit T-Rex Ultra 2      | Round  | Unverified                |
+
+The unverified devices are included because the [official device list](https://docs.zepp.com/docs/reference/related-resources/device-list/) gives them API_LEVEL 3.0 or higher. Nothing has been run on them: whether the background service works and whether the watch screen fits, especially on round screens, is unconfirmed. The `deviceSource` IDs are in `app/app.json`.
+
 ## Requirements
 
-- Amazfit Bip 6 paired with the Zepp app
+- A supported watch paired with the Zepp app
 - A phone and a PC on the same LAN
 - Node.js (see `app/.node-version`) and pnpm, to install the mini program
 - A Zepp developer account
@@ -26,11 +59,11 @@ This repository contains the mini program for the watch and the phone (`app/`) a
 
 Download `ZeppHeartRateOsc.Relay.zip` from the Releases page and run `ZeppHeartRateOsc.Relay.exe`. It is a self-contained single file, so no .NET installation is needed. The relay prints the URL candidates to enter on the phone.
 
-| Environment variable | Default | Meaning |
-|---|---|---|
-| `PORT` | `8787` | HTTP port |
-| `OSC_HOST` | `127.0.0.1` | OSC destination host |
-| `OSC_PORT` | `9000` | OSC destination port |
+| Environment variable | Default     | Meaning              |
+| -------------------- | ----------- | -------------------- |
+| `PORT`               | `8787`      | HTTP port            |
+| `OSC_HOST`           | `127.0.0.1` | OSC destination host |
+| `OSC_PORT`           | `9000`      | OSC destination port |
 
 Stop other software that sends the same `HR` parameter, otherwise the values get mixed.
 
@@ -75,7 +108,7 @@ pnpm exec zeus login
 pnpm exec zeus preview
 ```
 
-Choose the Amazfit Bip 6. A QR code appears in the terminal. Enable developer mode in the Zepp app (Profile → Settings → About → tap the Zepp icon 7 times), then open the connected device, choose developer mode at the bottom, and scan the QR code. The menu names may differ between versions of the Zepp app.
+Choose your watch. A QR code appears in the terminal. Enable developer mode in the Zepp app (Profile → Settings → About → tap the Zepp icon 7 times), then open the connected device, choose developer mode at the bottom, and scan the QR code. The menu names may differ between versions of the Zepp app.
 
 ### 5. Configure
 
@@ -94,12 +127,12 @@ Press **Stop** to end it. Without pressing Stop, the background service starts a
 
 ## Troubleshooting
 
-| Symptom | What to check |
-|---|---|
-| `invalid: 0` or similar | Whether you wear the watch and automatic monitoring is enabled |
-| `phone NG: ...` | The URL, whether the relay is running, the firewall, and whether the phone and the PC are on the same LAN |
-| `watch NG: ...` | The Bluetooth connection between the watch and the phone |
-| `no reply from phone` or `start failed` | Whether the Zepp app is running, the Bluetooth connection, and battery restrictions |
+| Symptom                                 | What to check                                                                                             |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `invalid: 0` or similar                 | Whether you wear the watch and automatic monitoring is enabled                                            |
+| `phone NG: ...`                         | The URL, whether the relay is running, the firewall, and whether the phone and the PC are on the same LAN |
+| `watch NG: ...`                         | The Bluetooth connection between the watch and the phone                                                  |
+| `no reply from phone` or `start failed` | Whether the Zepp app is running, the Bluetooth connection, and battery restrictions                       |
 
 ## Development
 

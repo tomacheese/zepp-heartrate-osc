@@ -3,7 +3,7 @@ import { start, stop, getAllAppServices } from '@zos/app-service'
 import { queryPermission, requestPermission } from '@zos/app'
 import { LocalStorage } from '@zos/storage'
 import { HeartRate } from '@zos/sensor'
-import { px } from '@zos/utils'
+import { getDeviceInfo } from '@zos/device'
 import {
   clock,
   describeLastRun,
@@ -24,9 +24,15 @@ const save = (key, value) => {
     console.log(`save failed: ${error}`)
   }
 }
+// Laid out for 390 x 450 (Bip 6), then scaled and centred on other screens
+const screen = getDeviceInfo()
+const scale = Math.min(screen.width / 390, screen.height / 450)
+const px = (v) => Math.round(v * scale)
+const left = Math.round((screen.width - 390 * scale) / 2)
+const top = Math.round((screen.height - 450 * scale) / 2)
 const text = (y, h, size) => ({
-  x: px(20),
-  y: px(y),
+  x: left + px(20),
+  y: top + px(y),
   w: px(350),
   h: px(h),
   text_size: px(size),
@@ -37,8 +43,8 @@ const text = (y, h, size) => ({
   text: '',
 })
 const button = (y, label, color, onClick) => ({
-  x: px(55),
-  y: px(y),
+  x: left + px(55),
+  y: top + px(y),
   w: px(280),
   h: px(70),
   text_size: px(32),
