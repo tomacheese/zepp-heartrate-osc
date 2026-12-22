@@ -20,8 +20,19 @@ const stubs = {
     export class HeartRate { getLast() {
       if (globalThis.sim.sensorError) throw new Error('sensor error')
       return globalThis.sim.hr
+    }
+    getToday() {
+      // One value per minute; the clock is fixed at 12:00
+      const today = []
+      today[12 * 60 - (globalThis.sim.age ?? 0)] = this.getLast()
+      return today
     } }
-    export class Time { getTime() { return Date.now() } onPerMinute(f) { globalThis.sim.tick = f } }`,
+    export class Time {
+      getTime() { return Date.now() }
+      getHours() { return 12 }
+      getMinutes() { return 0 }
+      onPerMinute(f) { globalThis.sim.tick = f }
+    }`,
   // While screenOn is set, refuse writes like a watch with its screen on
   '@zos/storage': `
     export class LocalStorage {
@@ -116,9 +127,11 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   })
   t.after(() => phone.terminate())
   await once(phone, 'message') // 'ready'
+  const diag = []
   let state = {}
   phone.on('message', (msg) => {
-    if (msg.state) state = msg.state
+    if (typeof msg === 'string') diag.unshift(msg)
+    else if (msg.state) state = msg.state
     else frame(4, Buffer.from(msg))
   })
 
@@ -135,6 +148,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   // connection test without the watch
   phone.postMessage(['ping', '1'])
   await until(() => state.test?.error === '')
+  assert.deepEqual(diag, [])
 
   // A lost first shake is resent after counting unanswered sends
   sim.dropShake = true
@@ -153,26 +167,24 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   sim.tick()
   await until(() => service.pending === 0)
   assert.ok(received.length > 0 && received.every((hr) => hr === 88))
+  assert.deepEqual(diag, [])
+  assert.equal(state.measuring, true)
 
-  sim.hr = 255
+  // An old measurement is not sent, and the phone is told that there is none
+  sim.age = 4
+  const sent = received.length
   sim.tick()
+  await until(() => state.measuring === false && service.pending === 0)
   assert.equal(sim.notices.at(-1), 'no valid HR')
+  assert.equal(received.length, sent)
+  assert.equal(sim.store.status?.link ?? service.link, 'ok') // the PC is still checked
+  sim.age = 0
 
   phone.postMessage(['url', url + '-wrong'])
   sim.hr = 90
   sim.tick()
   await notice('phone NG: HTTP 404')
   assert.ok(!received.includes(90))
-
-  // The same error is notified again after a success in between
-  phone.postMessage(['url', url])
-  sim.tick()
-  await until(() => service.pending === 0)
-  const notices = sim.notices.length
-  phone.postMessage(['url', url + '-wrong'])
-  sim.tick()
-  await until(() => sim.notices.length > notices)
-  assert.equal(sim.notices.at(-1), 'phone NG: HTTP 404')
 
   // When the PC is unreachable, the reason carries the elapsed seconds
   phone.postMessage(['url', 'http://127.0.0.1:1/hr'])
@@ -190,10 +202,32 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.match(sim.notices.at(-1), /^receive error:/)
   sim.hr = 70
   sim.tick()
-  await until(() => received.includes(70) && sim.store.status.ok === true)
+  await until(() => received.includes(70) && sim.store.status.link === 'ok')
 
   // state shown at the top of the settings page
   assert.equal(state.hr, 70)
   assert.equal(state.send.error, '')
   assert.equal(state.test.error, '')
+
+  // Debug mode, switched on from the phone, reaches the watch with the next reply
+  assert.deepEqual(diag, [])
+  phone.postMessage(['debug', 'on'])
+  sim.tick()
+  await until(() => sim.notices.at(-1) === 'sent OK')
+  assert.ok(diag.some((d) => d.includes('POST OK')))
+  sim.tick()
+  await until(() => sim.store.status.step === 'replied')
+
+  // A stop is recorded on the phone, and the next start reports how the previous run ended
+  service.onDestroy()
+  await until(() => diag.some((d) => d.includes('watch service destroyed')))
+  assert.equal(sim.store.status.destroyed, true)
+  service.onInit()
+  await until(() =>
+    diag.some(
+      (d) =>
+        d.includes('watch restarted: last') &&
+        d.includes('step=replied onDestroy')
+    )
+  )
 })

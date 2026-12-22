@@ -1,5 +1,13 @@
-import { DEFAULT_URL, PING_KEY, STATE_KEY, URL_KEY } from '../shared/url'
-import { describeError, urlProblem } from '../shared/view'
+import {
+  DEBUG_KEY,
+  DEFAULT_URL,
+  DIAG_KEY,
+  EVENTS_KEY,
+  PING_KEY,
+  STATE_KEY,
+  URL_KEY,
+} from '../shared/url'
+import { describeError, describeLine, urlProblem } from '../shared/view'
 
 // Sizes and type follow Material 3 list items and section headers; the blue is the accent of melianmiko/ZeppOS-Libraries
 const INK = '#1d1b20'
@@ -64,6 +72,16 @@ const ACTION = {
 }
 const actionRow = (control) =>
   View({ style: { borderBottom: RULE } }, [control])
+// A record shows its time above and its text below
+const record = (recordLine) => {
+  const [, time, body] = recordLine.match(
+    /^((?:\d+\/\d+ )?\d\d:\d\d:\d\d) (.*)$/
+  ) || [null, '', recordLine]
+  return row([
+    text(time, SUPPORT),
+    text(body, { fontSize: '14px', lineHeight: '20px', marginTop: '4px' }),
+  ])
+}
 const group = (title, children) =>
   View({}, [
     View({ style: { padding: '32px 16px 8px', borderBottom: RULE } }, [
@@ -74,22 +92,27 @@ const group = (title, children) =>
 const clock = (at) => new Date(at).toTimeString().slice(0, 8)
 
 function statusRows(state) {
-  const { hr, hrAt, send } = state
-  // The watch sends every minute, so warn after a gap of more than 3 minutes
-  const stale = hrAt && Date.now() - hrAt > 3 * 60 * 1000
+  const { hr, hrAt, watchAt, measuring, send } = state
+  // The watch reports every minute, so more than 3 minutes of silence means it is disconnected
+  const silent = !watchAt || Date.now() - watchAt > 3 * 60 * 1000
+  const current = !silent && measuring && hr
+  let watch = measuring ? 'Connected' : 'Not measuring'
+  if (silent) watch = watchAt ? 'Not connected' : 'No contact yet'
   return [
-    item('Heart rate', hr ? String(hr) : 'Not received yet'),
-    ...(hrAt
-      ? [
-          item(
-            'Last from watch',
-            clock(hrAt),
-            stale
-              ? 'Nothing from the watch for over 3 minutes. Check the watch screen'
-              : ''
-          ),
-        ]
-      : []),
+    item(
+      'Heart rate',
+      current ? String(hr) : '--',
+      hrAt
+        ? `${current ? 'Received' : `Last value ${hr} at`} ${clock(hrAt)}`
+        : ''
+    ),
+    item(
+      'Watch',
+      watch,
+      watchAt
+        ? `Last contact ${clock(watchAt)}${silent ? '. Check Bluetooth and that the service is started' : ''}`
+        : ''
+    ),
     item(
       'Send to PC',
       send
@@ -123,6 +146,17 @@ AppSettingsPage({
         ? 'This is the default. Change it to the address of your PC'
         : 'Saved')
     const state = JSON.parse(settingsStorage.getItem(STATE_KEY) || '{}')
+    const debug = settingsStorage.getItem(DEBUG_KEY) === 'on'
+    const records = (key, count) => {
+      const lines = (settingsStorage.getItem(key) || '')
+        .split('\n')
+        .filter(Boolean)
+        .slice(0, count)
+      return lines.length > 0
+        ? lines.map((l) => record(describeLine(l)))
+        : [row([text('None', { color: SUB })])]
+    }
+
     return View({ style: { background: '#ffffff', paddingBottom: '32px' } }, [
       group('Current status', statusRows(state)),
       group('Destination (relay on the PC)', [
@@ -153,6 +187,22 @@ AppSettingsPage({
           })
         ),
         testRow(state.test, settingsStorage.getItem(PING_KEY)),
+      ]),
+      ...(debug
+        ? [
+            group('Stops and restarts', records(EVENTS_KEY, 8)),
+            group('Recent activity', records(DIAG_KEY, 5)),
+          ]
+        : []),
+      group('Troubleshooting', [
+        actionRow(
+          Button({
+            label: `Debug mode: ${debug ? 'On' : 'Off'}`,
+            style: ACTION,
+            onClick: () =>
+              settingsStorage.setItem(DEBUG_KEY, debug ? 'off' : 'on'),
+          })
+        ),
       ]),
     ])
   },

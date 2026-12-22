@@ -3,7 +3,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from './resolve.mjs'
 
-const sim = (globalThis.sim = { store: {}, services: [], starts: 0, texts: [] })
+const sim = (globalThis.sim = {
+  store: {},
+  services: [],
+  starts: 0,
+  texts: [],
+  today: [],
+  now: new Date(),
+})
 register({
   '@zos/ui': `
     export const widget = {}, align = {}, text_style = {}, prop = { TEXT: 'text' }
@@ -20,7 +27,16 @@ register({
       getItem(k) { return globalThis.sim.store[k] }
       setItem(k, v) { globalThis.sim.store[k] = v }
     }`,
-  '@zos/sensor': 'export class HeartRate { getLast() { return 87 } }',
+  '@zos/sensor': `
+    export class HeartRate {
+      getLast() { return 87 }
+      getToday() { return globalThis.sim.today }
+    }
+    export class Time {
+      getTime() { return globalThis.sim.now.getTime() }
+      getHours() { return globalThis.sim.now.getHours() }
+      getMinutes() { return globalThis.sim.now.getMinutes() }
+    }`,
   '@zos/device':
     'export const getDeviceInfo = () => ({ width: 390, height: 450 })',
 })
@@ -42,17 +58,42 @@ test('page restarts the service only while it is wanted', async (t) => {
   page.startService()
   assert.equal(sim.starts, 1) // no second start while running
 
+  const screen = () => sim.texts.at(-1)
+  sim.now = new Date(2026, 0, 1, 21, 50)
+  sim.today = []
+  sim.today[21 * 60 + 49] = 67
   sim.services = [] // stopped by the system
-  sim.store.status = {
-    at: new Date(2026, 0, 1, 21, 50).getTime(),
-    hr: 67,
-    ok: null,
-  }
+  const status = { at: sim.now.getTime(), step: 'calling', link: 'ok' }
+  sim.store.status = status
   open()
   assert.equal(sim.starts, 2)
-  assert.match(sim.texts.at(-1), /^running\n21:50 no result\n/)
+  assert.equal(screen(), 'Sending') // no debug details by default
+  assert.equal(sim.texts.at(-2), 'HR 67')
+
+  for (const [link, expected] of [
+    ['phone', 'Phone not connected'],
+    ['pc', 'PC not reachable'],
+  ]) {
+    sim.store.status = { ...status, link }
+    page.refresh()
+    assert.equal(screen(), expected)
+  }
+
+  sim.store.status = status
+  sim.now = new Date(2026, 0, 1, 21, 53) // the measurement is now 4 minutes old
+  page.refresh()
+  assert.equal(screen(), 'Not measuring')
+  assert.equal(sim.texts.at(-2), 'HR --')
+
+  sim.store.debug = true
+  page.refresh()
+  assert.equal(
+    screen(),
+    'Not measuring\nsensor 87 / age -\n21:50 step=calling\n'
+  )
 
   page.stopService()
   open()
   assert.equal(sim.starts, 2) // no restart after Stop
+  assert.match(screen(), /^Stopped/)
 })

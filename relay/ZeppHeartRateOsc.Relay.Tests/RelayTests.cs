@@ -53,6 +53,27 @@ public class RelayTests
         Assert.Contains("\"hr\":123", health);
     }
 
+    /// <summary>After the readings stop, the avatar parameter is reset to 0.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task SilenceSendsZeroAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        CancellationToken token = timeout.Token;
+        using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var oscPort = ((IPEndPoint)udp.Client.LocalEndPoint!).Port;
+
+        var port = FreePort();
+        await using WebApplication app = RelayApp.Create(port, "127.0.0.1", oscPort, TimeSpan.FromMilliseconds(200));
+        await app.StartAsync(token);
+        using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+        using var body = new StringContent("{\"hr\":72}", Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(new Uri("/hr", UriKind.Relative), body, token)).StatusCode);
+
+        Assert.Equal(72, BinaryPrimitives.ReadInt32BigEndian((await udp.ReceiveAsync(token)).Buffer.AsSpan(28)));
+        Assert.Equal(0, BinaryPrimitives.ReadInt32BigEndian((await udp.ReceiveAsync(token)).Buffer.AsSpan(28)));
+    }
+
     /// <summary>Picks an unused TCP port.</summary>
     /// <returns>The port number.</returns>
     private static int FreePort()

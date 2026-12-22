@@ -14,9 +14,10 @@ internal static class RelayApp
     /// <param name="port">HTTP port to listen on, on all interfaces.</param>
     /// <param name="oscHost">OSC destination host.</param>
     /// <param name="oscPort">OSC destination port.</param>
+    /// <param name="silence">How long without a reading before 0 is sent; 150 seconds if omitted.</param>
     /// <returns>The application, not yet started.</returns>
     [SuppressMessage("Maintainability", "CA1506:Avoid excessive class coupling", Justification = "This method wires up the whole server.")]
-    public static WebApplication Create(int port, string oscHost, int oscPort)
+    public static WebApplication Create(int port, string oscHost, int oscPort, TimeSpan? silence = null)
     {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -28,6 +29,11 @@ internal static class RelayApp
 
         WebApplication app = builder.Build();
         var udp = new UdpClient(AddressFamily.InterNetwork);
+
+        // The avatar keeps the last value it got, so send 0 once when readings stop arriving.
+        TimeSpan timeout = silence ?? TimeSpan.FromSeconds(150);
+        var idle = new Timer(_ => SendZero(udp, oscHost, oscPort));
+        app.Lifetime.ApplicationStopping.Register(idle.Dispose);
         app.Lifetime.ApplicationStopped.Register(udp.Dispose);
         Reading? last = null;
 
@@ -83,6 +89,7 @@ internal static class RelayApp
                 return Error(502, "osc send failed");
             }
 
+            idle.Change(timeout, Timeout.InfiniteTimeSpan);
             last = new Reading(hr, ts, DateTimeOffset.UtcNow);
             Log($"hr={hr} ts={ts?.ToString() ?? "-"}");
             return Results.Json(new { ok = true });
@@ -95,6 +102,24 @@ internal static class RelayApp
     /// <param name="message">Text to write.</param>
     public static void Log(string message) =>
         Console.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}");
+
+    /// <summary>Sends a heart rate of 0, meaning that there is no current reading.</summary>
+    /// <param name="udp">OSC socket.</param>
+    /// <param name="oscHost">OSC destination host.</param>
+    /// <param name="oscPort">OSC destination port.</param>
+    private static void SendZero(UdpClient udp, string oscHost, int oscPort)
+    {
+        try
+        {
+            var packet = Osc.EncodeInt(OscAddress, 0);
+            _ = udp.Send(packet, packet.Length, oscHost, oscPort);
+            Log("no readings, sent hr=0");
+        }
+        catch (Exception exception) when (exception is SocketException or ObjectDisposedException)
+        {
+            Log($"OSC send failed: {exception.Message}");
+        }
+    }
 
     /// <summary>Checks that a value is a plausible heart rate.</summary>
     /// <param name="value">Value from the request.</param>

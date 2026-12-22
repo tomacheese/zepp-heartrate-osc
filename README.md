@@ -50,7 +50,7 @@ The unverified devices are included because the [official device list](https://d
 
 ## Known limitations
 
-- After you take the watch off, the last recorded value may keep being sent.
+- Detecting that the watch has stopped measuring takes a few minutes: the last value is still sent for up to 3 minutes, and the relay sends `0` after another 150 seconds. This relies on undocumented details of the sensor history and has not been verified on real hardware.
 - The relay speaks plain HTTP without authentication and is meant for use inside your LAN only. Anyone on the LAN can send values to it. Do not expose it to the internet.
 
 ## Setup
@@ -117,24 +117,39 @@ Choose your watch. A QR code appears in the terminal. Enable developer mode in t
 
 ### 6. Start and stop
 
-Open "HR OSC" on the watch and press **Start**. Allow the background service when asked. You can close the screen afterwards, and the relay prints a line such as `hr=72 ts=...` every minute.
-
-Notifications appear only when something goes wrong.
+Open "HR OSC" on the watch and press **Start**. Allow the background service when asked. You can close the screen afterwards. While the watch is measuring, the relay prints a line such as `hr=72 ts=...` every minute.
 
 Press **Stop** to end it. Without pressing Stop, the background service starts again after a reboot of the watch. After reinstalling the mini program, press Stop and then Start.
+
+## When there is no current reading
+
+Only a measurement from the last 3 minutes is sent, so set automatic monitoring to 1 minute. Without one, for example after you take the watch off, the watch still reports to the phone every minute but no value is sent. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. Both connections are retried every minute.
+
+## Status and troubleshooting
+
+The watch screen shows the current heart rate and one of these states:
+
+| Watch screen          | Meaning and what to check                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `Sending`             | Readings reach the PC                                                                                             |
+| `Connecting`          | Waiting for the first answer                                                                                      |
+| `Not measuring`       | No recent measurement: wear the watch and check automatic monitoring                                              |
+| `Phone not connected` | The Bluetooth connection, whether the Zepp app is running, and battery restrictions                               |
+| `PC not reachable`    | The URL, whether the relay is running, the firewall, and whether the phone and the PC are on the same LAN         |
+| `No update yet`       | The background service has not reported for over 3 minutes. Close and reopen the screen, or press Stop then Start |
+| `Stopped`             | Press Start                                                                                                       |
+
+The settings page on the phone shows the last heart rate, when the watch was last heard from, and the result of the last send. It refreshes when something new arrives, so reopen it to see whether the watch has gone silent.
+
+Notifications appear when something goes wrong.
+
+### Debug mode
+
+Turn on `Debug mode` at the bottom of the settings page to investigate a problem. It takes up to a minute to reach the watch. It adds records of stops, restarts and each send to the settings page, sensor details to the watch screen, and a notification when sending starts and succeeds. Nothing is recorded while it is off.
 
 ## Versions
 
 Releases are tagged automatically. The repository holds the placeholder version `0.0.0`: the relay gets the tag's version when the release is built, and `pnpm run preview` and `pnpm run build` take it from the latest tag of your checkout (`app.json` is restored afterwards). Run them in a git clone that has the tags; a downloaded ZIP of the sources builds as `0.0.0`.
-
-## Troubleshooting
-
-| Symptom                                 | What to check                                                                                             |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `invalid: 0` or similar                 | Whether you wear the watch and automatic monitoring is enabled                                            |
-| `phone NG: ...`                         | The URL, whether the relay is running, the firewall, and whether the phone and the PC are on the same LAN |
-| `watch NG: ...`                         | The Bluetooth connection between the watch and the phone                                                  |
-| `no reply from phone` or `start failed` | Whether the Zepp app is running, the Bluetooth connection, and battery restrictions                       |
 
 ## Development
 

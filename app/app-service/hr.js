@@ -3,21 +3,43 @@ import { notify } from '@zos/notification'
 import { HeartRate, Time } from '@zos/sensor'
 import { LocalStorage } from '@zos/storage'
 import { log } from '@zos/utils'
-import { isValidHr, STATUS_KEY } from '../shared/hr'
+import {
+  DEBUG_KEY,
+  describeLastRun,
+  latestReading,
+  STATUS_KEY,
+} from '../shared/hr'
 
 const logger = log.getLogger('hr-service')
 const errorText = (e) => String((e && e.message) || e)
+const load = (key) => {
+  try {
+    return new LocalStorage().getItem(key)
+  } catch (error) {
+    logger.log(`read failed: ${error}`)
+  }
+}
+// File writes may be refused while the screen is on, so a failed save is only logged
+const save = (key, value) => {
+  try {
+    new LocalStorage().setItem(key, value)
+  } catch (error) {
+    logger.log(`save failed: ${error}`)
+  }
+}
 
 AppService({
   onInit() {
     this.time = new Time()
+    this.hr = null
+    this.link = 'wait' // wait, ok, phone (no reply), pc (the phone cannot reach it)
+    this.debug = !!load(DEBUG_KEY)
+    // Read how the previous run ended before overwriting it
+    if (this.debug) this.prev = describeLastRun(load(STATUS_KEY))
     try {
       this.start()
     } catch (error) {
-      this.report(
-        { hr: null, ok: false, error: errorText(error) },
-        'start failed'
-      )
+      this.report({ error: errorText(error) }, 'start failed')
     }
   },
   start() {
@@ -38,39 +60,49 @@ AppService({
         receive(data)
       } catch (error) {
         this.report(
-          { hr: this.hr, ok: false, error: errorText(error) },
+          { step: 'receive', error: errorText(error) },
           `receive error: ${errorText(error)}`
         )
       }
     }
-    // Never use onCurrentChange: it starts continuous measurement. Only read the latest automatic measurement
+    // Never use onCurrentChange: it starts continuous measurement. Only read the automatic measurements
     const heartRate = new HeartRate()
     const run = () => {
-      const hr = heartRate.getLast()
-      if (!isValidHr(hr))
-        return this.report(
-          { hr: null, ok: null, error: `invalid: ${hr}` },
-          'no valid HR'
-        )
+      const reading = latestReading(
+        heartRate.getToday(),
+        this.time.getHours() * 60 + this.time.getMinutes()
+      )
+      const lost = !reading && this.measuring !== false
+      this.measuring = !!reading
+      this.hr = reading ? reading.hr : null
       const silent = this.pending >= 2
+      let notice = lost ? 'no valid HR' : null
       if (silent) {
-        this.report({ hr, ok: false, error: 'no reply' }, 'no reply from phone')
+        this.link = 'phone'
+        notice = 'no reply from phone'
         // ZML detects a failed handshake ("shake") with a timer. Timers may not run in an App Service, and a
         // pending shake is never resent, so reset it here (2 = waiting for the reply, 1 = not connected)
         if (transport.shakeStatus === 2) transport.shakeStatus = 1
-      } else {
-        this.report({ hr, ok: null, error: '' })
+      } else if (reading && !this.answered && this.debug) {
+        notice = 'sending'
       }
-      this.hr = hr
+      this.report({ step: 'calling' }, notice)
       this.pending++
-      const failed = (e) =>
+      const failed = (e) => {
+        this.link = 'phone'
         this.report(
-          { hr, ok: false, error: errorText(e) },
+          { step: 'call', error: errorText(e) },
           `watch NG: ${errorText(e)}`
         )
+      }
       try {
-        // One-way send: do not wait for completion, the result arrives in onResult
-        this.zml.messaging.call({ method: 'HR', hr }).catch(failed)
+        // One-way send: do not wait for completion, the result arrives in onResult.
+        // Sent without a reading too, so that the phone knows the watch is connected
+        this.zml.messaging
+          .call({ method: 'HR', hr: this.hr, prev: this.prev })
+          .catch(failed)
+        // A step left at 'calling' means the service stopped inside call()
+        if (!silent) this.report({ step: 'called' })
       } catch (error) {
         failed(error)
       }
@@ -81,7 +113,7 @@ AppService({
         run()
       } catch (error) {
         this.report(
-          { hr: this.hr, ok: false, error: errorText(error) },
+          { step: 'tick', error: errorText(error) },
           `tick error: ${errorText(error)}`
         )
       }
@@ -92,35 +124,57 @@ AppService({
   onResult(data) {
     if (!data || data.method !== 'HR_RESULT') return
     this.pending = 0
-    // Forget the last error so that it is notified again if it comes back
-    if (data.ok) this.notice = ''
-    this.report(
-      { hr: this.hr, ok: data.ok, error: data.error },
-      data.ok ? null : `phone NG: ${data.error}`
-    )
+    this.answered = true
+    this.prev = '' // the phone has received the previous state
+    this.debug = !!data.debug
+    save(DEBUG_KEY, this.debug)
+    this.link = data.ok ? 'ok' : 'pc'
+    let notice = `phone NG: ${data.error}`
+    // '' forgets the last error so that it is notified again if it comes back
+    if (data.ok) notice = this.hr ? (this.debug ? 'sent OK' : '') : null
+    this.report({ step: 'replied', error: data.error }, notice)
   },
   onDestroy() {
+    if (this.debug)
+      this.report({ step: this.step, destroyed: true }, 'service destroyed')
     if (!this.zml) return
+    if (this.debug) {
+      try {
+        // The connection closes right after this, so send directly instead of call(), which waits for a shake (type 3 = one-way)
+        this.zml.messaging.transport.sendJson({
+          json: { method: 'STOPPED' },
+          type: 3,
+          contentType: 2,
+          dataType: 0,
+        })
+      } catch (error) {
+        logger.log(`stop message failed: ${error}`)
+      }
+    }
     try {
       this.zml.onDestroy()
     } catch (error) {
       logger.log(`close failed: ${error}`)
     }
   },
-  report(status, notice) {
-    logger.log(JSON.stringify(status))
-    // File writes may be refused while the screen is on, so ignore a failed save
-    try {
-      new LocalStorage().setItem(STATUS_KEY, {
-        ...status,
-        at: this.time.getTime(),
-      })
-    } catch (error) {
-      logger.log(`save failed: ${error}`)
+  report({ step, ...fields }, notice) {
+    if (step) this.step = step
+    const status = {
+      hr: this.hr,
+      link: this.link,
+      ...fields,
+      // The step is only kept for debugging
+      ...(step && this.debug && { step }),
+      at: this.time.getTime(),
     }
-    // Notify only when the message changes, not every minute
-    if (!notice || notice === this.notice) return
-    this.notice = notice
+    logger.log(JSON.stringify(status))
+    save(STATUS_KEY, status)
+    if (notice === '') this.notice = ''
+    if (!notice) return
+    // Notify only when the message changes, not every minute. The elapsed seconds do not count as a change
+    const key = notice.replace(/ \([\d.]+s\)$/, '')
+    if (key === this.notice) return
+    this.notice = key
     try {
       notify({ title: 'HR OSC', content: notice, actions: [] })
     } catch (error) {
