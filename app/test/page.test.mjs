@@ -1,0 +1,61 @@
+// Checks when the page restarts the service (Zepp APIs are stubbed)
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { register } from './resolve.mjs'
+
+const sim = (globalThis.sim = { store: {}, services: [], starts: 0, texts: [] })
+register({
+  '@zos/ui': `
+    export const widget = {}, align = {}, text_style = {}, prop = { TEXT: 'text' }
+    export const createWidget = () => ({ setProperty: (_, v) => globalThis.sim.texts.push(v) })
+    export const showToast = () => {}`,
+  '@zos/app-service': `
+    export const getAllAppServices = () => globalThis.sim.services
+    export const start = ({ file }) => { globalThis.sim.starts++; globalThis.sim.services = [file]; return 0 }
+    export const stop = () => { globalThis.sim.services = [] }`,
+  '@zos/app':
+    'export const queryPermission = () => [2]\nexport const requestPermission = () => {}',
+  '@zos/storage': `
+    export class LocalStorage {
+      getItem(k) { return globalThis.sim.store[k] }
+      setItem(k, v) { globalThis.sim.store[k] = v }
+    }`,
+  '@zos/sensor': 'export class HeartRate { getLast() { return 87 } }',
+  '@zos/utils': 'export const px = (v) => v',
+})
+
+test('page restarts the service only while it is wanted', async (t) => {
+  let page
+  globalThis.Page = (o) => (page = o)
+  await import('../page/index.js')
+  const open = () => {
+    if (page.timer) page.onDestroy()
+    page.build()
+  }
+  t.after(() => page.onDestroy())
+
+  open()
+  assert.equal(sim.starts, 0) // Start has not been pressed
+  page.startService()
+  assert.equal(sim.starts, 1)
+  page.startService()
+  assert.equal(sim.starts, 1) // no second start while running
+
+  sim.services = [] // stopped by the system
+  sim.store.status = {
+    at: new Date(2026, 0, 1, 21, 50).getTime(),
+    step: 'calling',
+    hr: 67,
+    ok: null,
+  }
+  open()
+  assert.equal(sim.starts, 2)
+  assert.match(
+    sim.texts.at(-1),
+    /running \/ sensor 87\n21:50 no result \(calling\)\nlast 21:50 step=calling no onDestroy/
+  )
+
+  page.stopService()
+  open()
+  assert.equal(sim.starts, 2) // no restart after Stop
+})

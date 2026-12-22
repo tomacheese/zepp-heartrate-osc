@@ -1,0 +1,121 @@
+# zepp-heartrate-osc
+
+Sends the heart rate recorded by the automatic monitoring of an Amazfit Bip 6 to a PC once a minute, and forwards it to VRChat over OSC as `/avatar/parameters/HR` (Int).
+
+```text
+Watch (App Service) → Zepp app on the phone (Side Service) → HTTP POST → PC (relay) → OSC 127.0.0.1:9000
+```
+
+This repository contains the mini program for the watch and the phone (`app/`) and the relay for the PC (`relay/`).
+
+## Requirements
+
+- Amazfit Bip 6 paired with the Zepp app
+- A phone and a PC on the same LAN
+- Node.js (see `app/.node-version`) and pnpm, to install the mini program
+- A Zepp developer account
+
+## Known limitations
+
+- After you take the watch off, the last recorded value may keep being sent.
+- The relay speaks plain HTTP without authentication and is meant for use inside your LAN only. Anyone on the LAN can send values to it. Do not expose it to the internet.
+
+## Setup
+
+### 1. Run the relay on the PC
+
+Download `ZeppHeartRateOsc.Relay.zip` from the Releases page and run `ZeppHeartRateOsc.Relay.exe`. It is a self-contained single file, so no .NET installation is needed. The relay prints the URL candidates to enter on the phone.
+
+| Environment variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8787` | HTTP port |
+| `OSC_HOST` | `127.0.0.1` | OSC destination host |
+| `OSC_PORT` | `9000` | OSC destination port |
+
+Stop other software that sends the same `HR` parameter, otherwise the values get mixed.
+
+On Linux, build it yourself with the .NET 10 SDK:
+
+```bash
+dotnet publish relay/ZeppHeartRateOsc.Relay -c Release -r linux-x64 -o publish
+./publish/ZeppHeartRateOsc.Relay
+```
+
+A dependency-free Node.js version with the same behavior is also available: `node relay/relay.js`.
+
+### 2. Allow the relay through the firewall
+
+Open `http://<PC IP address>:8787/health` from another device on the LAN, such as the phone's browser. It must show `{"ok":true,...}`. Opening it on the PC itself does not prove that the LAN can reach it.
+
+If it does not open on Windows:
+
+1. Remove or disable inbound block rules for the relay. Cancelling the firewall prompt leaves a block rule that overrides allow rules.
+2. Add an allow rule in an administrator PowerShell:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "zepp-heartrate-osc relay" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+   ```
+
+3. The rule applies to private networks only. If `Get-NetConnectionProfile` reports your home LAN as `Public`, change it to `Private`.
+
+### 3. Use your own appId
+
+`app/app.json` contains a placeholder `appId`. Replace it with your own:
+
+1. Sign in to the [Zepp developer console](https://console.zepp.com/) and create a mini program.
+2. Copy the appId that is assigned to it.
+3. Set it as `app.appId` in `app/app.json`.
+
+### 4. Install the mini program
+
+```bash
+cd app
+pnpm install
+pnpm exec zeus login
+pnpm exec zeus preview
+```
+
+Choose the Amazfit Bip 6. A QR code appears in the terminal. Enable developer mode in the Zepp app (Profile → Settings → About → tap the Zepp icon 7 times), then open the connected device, choose developer mode at the bottom, and scan the QR code. The menu names may differ between versions of the Zepp app.
+
+### 5. Configure
+
+The settings page of the mini program is in Japanese.
+
+1. In the Zepp app, open the settings of the "HR OSC" mini program, tap `URL を編集` (edit URL), and enter `http://<PC IP address>:8787/hr`.
+2. Tap `PC につながるか試す` (test the connection to the PC). `成功` means success, `失敗` means failure.
+3. Set the automatic heart rate monitoring interval of the watch to 1 minute.
+4. Turn off battery optimization for the Zepp app on the phone.
+
+### 6. Start and stop
+
+Open "HR OSC" on the watch and press **Start**. Allow the background service when asked. You can close the screen afterwards, and the relay prints a line such as `hr=72 ts=...` every minute.
+
+Press **Stop** to end it. Without pressing Stop, the background service starts again after a reboot of the watch. After reinstalling the mini program, press Stop and then Start.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| `invalid: 0` or similar | Whether you wear the watch and automatic monitoring is enabled |
+| `phone NG: ...` | The URL, whether the relay is running, the firewall, and whether the phone and the PC are on the same LAN |
+| `watch NG: ...` | The Bluetooth connection between the watch and the phone |
+| `no reply from phone` or `start failed` | Whether the Zepp app is running, the Bluetooth connection, and battery restrictions |
+
+## Development
+
+```bash
+cd app
+pnpm install
+pnpm run lint
+pnpm test
+pnpm run build
+
+cd ..
+dotnet test ZeppHeartRateOsc.slnx
+```
+
+`@zeppos/zml` is pinned because newer releases use syntax that the compiler bundled with zeus rejects.
+
+## License
+
+[MIT](LICENSE)

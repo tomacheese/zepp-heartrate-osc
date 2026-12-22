@@ -1,0 +1,10 @@
+{
+  "extends": ["github>book000/templates//renovate/base-public"],
+  "packageRules": [
+    {
+      "description": "Newer @zeppos/zml releases use syntax that the QuickJS compiler bundled with zeus rejects",
+      "matchPackageNames": ["@zeppos/zml"],
+      "enabled": false
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 1000872,
+    "appName": "HR OSC",
+    "appType": "app",
+    "version": { "code": 9, "name": "0.1.7" },
+    "icon": "icon.png",
+    "vender": "local",
+    "description": "Send the latest heart rate to a PC relay every minute"
+  },
+  "permissions": [
+    "data:os.device.info",
+    "data:user.hd.heart_rate",
+    "device:os.bg_service",
+    "device:os.local_storage",
+    "device:os.notification"
+  ],
+  "runtime": {
+    "apiVersion": { "compatible": "3.0", "target": "4.2", "minVersion": "3.0" }
+  },
+  "targets": {
+    "bip6": {
+      "module": {
+        "page": { "pages": ["page/index"] },
+        "app-service": { "services": ["app-service/hr"] },
+        "app-side": { "path": "app-side/index" },
+        "setting": { "path": "setting/index" }
+      },
+      "platforms": [
+        { "name": "bip6", "deviceSource": 9765120 },
+        { "name": "bip6", "deviceSource": 9765121 },
+        { "name": "bip6", "deviceSource": 10158337 }
+      ],
+      "designWidth": 390
+    }
+  },
+  "i18n": { "en-US": { "appName": "HR OSC" } },
+  "defaultLanguage": "en-US"
+}

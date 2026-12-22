@@ -1,0 +1,113 @@
+import * as hmUI from '@zos/ui'
+import { start, stop, getAllAppServices } from '@zos/app-service'
+import { queryPermission, requestPermission } from '@zos/app'
+import { LocalStorage } from '@zos/storage'
+import { HeartRate } from '@zos/sensor'
+import { px } from '@zos/utils'
+import {
+  clock,
+  describeLastRun,
+  SERVICE_FILE,
+  STATUS_KEY,
+  WANTED_KEY,
+} from '../shared/hr'
+
+const PERMISSIONS = ['device:os.bg_service']
+const isRunning = () => getAllAppServices().includes(SERVICE_FILE)
+const granted = () => queryPermission({ permissions: PERMISSIONS })[0] === 2
+// The page and the service both write, and an instance caches the file, so create a new LocalStorage each time
+const load = (key) => new LocalStorage().getItem(key)
+const save = (key, value) => {
+  try {
+    new LocalStorage().setItem(key, value)
+  } catch (error) {
+    console.log(`save failed: ${error}`)
+  }
+}
+const text = (y, h, size) => ({
+  x: px(20),
+  y: px(y),
+  w: px(350),
+  h: px(h),
+  text_size: px(size),
+  color: 0xff_ff_ff,
+  align_h: hmUI.align.CENTER_H,
+  align_v: hmUI.align.CENTER_V,
+  text_style: hmUI.text_style.WRAP,
+  text: '',
+})
+const button = (y, label, color, onClick) => ({
+  x: px(55),
+  y: px(y),
+  w: px(280),
+  h: px(70),
+  text_size: px(32),
+  radius: px(35),
+  normal_color: color,
+  press_color: 0x44_44_44,
+  text: label,
+  click_func: onClick,
+})
+
+Page({
+  build() {
+    this.hrText = hmUI.createWidget(hmUI.widget.TEXT, text(40, 80, 60))
+    this.statusText = hmUI.createWidget(hmUI.widget.TEXT, text(115, 140, 24))
+    hmUI.createWidget(
+      hmUI.widget.BUTTON,
+      button(260, 'Start', 0x1a_7f_37, () => this.startService())
+    )
+    hmUI.createWidget(
+      hmUI.widget.BUTTON,
+      button(345, 'Stop', 0x9a_2b_2b, () => this.stopService())
+    )
+    this.heartRate = new HeartRate()
+    this.note = ''
+    // Restart on opening the page if Start was pressed and the service is no longer running
+    if (load(WANTED_KEY) && !isRunning() && granted()) this.startService()
+    this.refresh()
+    this.timer = setInterval(() => this.refresh(), 1000)
+  },
+  onDestroy() {
+    clearInterval(this.timer)
+  },
+  startService() {
+    const run = () => {
+      save(WANTED_KEY, true)
+      if (isRunning()) return this.refresh()
+      this.note = describeLastRun(load(STATUS_KEY))
+      const code = start({
+        file: SERVICE_FILE,
+        complete_func: ({ result }) => {
+          if (!result) hmUI.showToast({ text: 'start failed' })
+          this.refresh()
+        },
+      })
+      if (code !== 0) hmUI.showToast({ text: `start error ${code}` })
+    }
+    if (granted()) return run()
+    requestPermission({
+      permissions: PERMISSIONS,
+      callback: ([result]) => {
+        if (result === 2) run()
+        else hmUI.showToast({ text: 'permission denied' })
+      },
+    })
+  },
+  stopService() {
+    save(WANTED_KEY, false)
+    this.note = ''
+    stop({ file: SERVICE_FILE, complete_func: () => this.refresh() })
+  },
+  refresh() {
+    const s = load(STATUS_KEY) || {}
+    const send =
+      s.ok === true ? 'sent OK' : s.ok === false ? 'send NG' : 'no result'
+    const at = s.at ? clock(s.at) : '--:--'
+    this.hrText.setProperty(hmUI.prop.TEXT, `HR ${s.hr || '--'}`)
+    this.statusText.setProperty(
+      hmUI.prop.TEXT,
+      `${isRunning() ? 'running' : 'stopped'} / sensor ${this.heartRate.getLast()}\n${at} ${send} (${s.step || '-'})\n${s.error || this.note}`
+    )
+  },
+})

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="relay/ZeppHeartRateOsc.Relay/ZeppHeartRateOsc.Relay.csproj" />
+  <Project Path="relay/ZeppHeartRateOsc.Relay.Tests/ZeppHeartRateOsc.Relay.Tests.csproj" />
+</Solution>

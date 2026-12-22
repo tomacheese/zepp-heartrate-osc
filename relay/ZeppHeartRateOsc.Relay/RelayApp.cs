@@ -1,0 +1,116 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Net.Sockets;
+using System.Text.Json;
+
+namespace ZeppHeartRateOsc.Relay;
+
+/// <summary>Receives heart rates over HTTP and forwards them as OSC.</summary>
+internal static class RelayApp
+{
+    /// <summary>OSC address of the avatar parameter.</summary>
+    public const string OscAddress = "/avatar/parameters/HR";
+
+    /// <summary>Builds the web application.</summary>
+    /// <param name="port">HTTP port to listen on, on all interfaces.</param>
+    /// <param name="oscHost">OSC destination host.</param>
+    /// <param name="oscPort">OSC destination port.</param>
+    /// <returns>The application, not yet started.</returns>
+    [SuppressMessage("Maintainability", "CA1506:Avoid excessive class coupling", Justification = "This method wires up the whole server.")]
+    public static WebApplication Create(int port, string oscHost, int oscPort)
+    {
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(kestrel =>
+        {
+            kestrel.ListenAnyIP(port);
+            kestrel.Limits.MaxRequestBodySize = 1024;
+        });
+
+        WebApplication app = builder.Build();
+        var udp = new UdpClient(AddressFamily.InterNetwork);
+        app.Lifetime.ApplicationStopped.Register(udp.Dispose);
+        Reading? last = null;
+
+        app.MapGet("/health", (HttpContext context) =>
+        {
+            Log($"health check from {context.Connection.RemoteIpAddress}");
+            return Results.Json(new { ok = true, last });
+        });
+
+        app.MapPost("/hr", async (HttpRequest request) =>
+        {
+            // Only JSON is accepted, so that other web sites cannot post with a "simple" browser request.
+            if (request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) != true)
+            {
+                return Error(415, "content-type must be application/json");
+            }
+
+            int hr;
+            long? ts = null;
+            try
+            {
+                using JsonDocument body = await JsonDocument.ParseAsync(request.Body).ConfigureAwait(false);
+                JsonElement root = body.RootElement;
+                if (root.ValueKind != JsonValueKind.Object
+                    || !root.TryGetProperty("hr", out JsonElement value)
+                    || value.ValueKind != JsonValueKind.Number
+                    || !IsHeartRate(value.GetDouble()))
+                {
+                    Log("rejected: hr is missing or out of range");
+                    return Error(400, "hr must be an integer from 1 to 254");
+                }
+
+                hr = (int)root.GetProperty("hr").GetDouble();
+                if (root.TryGetProperty("ts", out JsonElement time) && time.ValueKind == JsonValueKind.Number && time.TryGetInt64(out var milliseconds))
+                {
+                    ts = milliseconds;
+                }
+            }
+            catch (JsonException)
+            {
+                Log("rejected: invalid JSON");
+                return Error(400, "hr must be an integer from 1 to 254");
+            }
+
+            try
+            {
+                var packet = Osc.EncodeInt(OscAddress, hr);
+                await udp.SendAsync(packet, oscHost, oscPort).ConfigureAwait(false);
+            }
+            catch (SocketException exception)
+            {
+                Log($"OSC send failed: {exception.Message}");
+                return Error(502, "osc send failed");
+            }
+
+            last = new Reading(hr, ts, DateTimeOffset.UtcNow);
+            Log($"hr={hr} ts={ts?.ToString() ?? "-"}");
+            return Results.Json(new { ok = true });
+        });
+
+        return app;
+    }
+
+    /// <summary>Writes a timestamped line to standard output.</summary>
+    /// <param name="message">Text to write.</param>
+    public static void Log(string message) =>
+        Console.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}");
+
+    /// <summary>Checks that a value is a plausible heart rate.</summary>
+    /// <param name="value">Value from the request.</param>
+    /// <returns><see langword="true"/> for an integer from 1 to 254.</returns>
+    private static bool IsHeartRate(double value) => value is > 0 and < 255 && value == Math.Floor(value);
+
+    /// <summary>Builds a JSON error response.</summary>
+    /// <param name="status">HTTP status code.</param>
+    /// <param name="error">Error message.</param>
+    /// <returns>The response.</returns>
+    private static IResult Error(int status, string error) =>
+        Results.Json(new { ok = false, error }, statusCode: status);
+
+    /// <summary>The last forwarded reading, shown by the health check.</summary>
+    /// <param name="Hr">Heart rate.</param>
+    /// <param name="Ts">Send time reported by the phone, in Unix milliseconds.</param>
+    /// <param name="ReceivedAt">Time the relay received it.</param>
+    private sealed record Reading(int Hr, long? Ts, DateTimeOffset ReceivedAt);
+}
