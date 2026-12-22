@@ -2,17 +2,16 @@ import * as hmUI from '@zos/ui'
 import { start, stop, getAllAppServices } from '@zos/app-service'
 import { queryPermission, requestPermission } from '@zos/app'
 import { LocalStorage } from '@zos/storage'
-import { HeartRate, Time } from '@zos/sensor'
+import { HeartRate, Time, Wear } from '@zos/sensor'
 import { getDeviceInfo } from '@zos/device'
 import {
   clock,
   DEBUG_KEY,
   describeLastRun,
-  latestReading,
-  MAX_AGE_MINUTES,
-  rawSensor,
+  readSensor,
   SERVICE_FILE,
   STATUS_KEY,
+  STATUS_MAX_AGE_MS,
   WANTED_KEY,
 } from '../shared/hr'
 
@@ -62,11 +61,7 @@ const button = (y, label, color, onClick) => ({
 Page({
   build() {
     this.hrText = hmUI.createWidget(hmUI.widget.TEXT, text(40, 80, 60))
-    // Debug mode shows more lines, so use smaller text
-    this.statusText = hmUI.createWidget(
-      hmUI.widget.TEXT,
-      text(115, 140, load(DEBUG_KEY) ? 19 : 24)
-    )
+    this.statusText = hmUI.createWidget(hmUI.widget.TEXT, text(115, 140, 24))
     hmUI.createWidget(
       hmUI.widget.BUTTON,
       button(260, 'Start', 0x1a_7f_37, () => this.startService())
@@ -77,6 +72,11 @@ Page({
     )
     this.heartRate = new HeartRate()
     this.time = new Time()
+    try {
+      this.wear = new Wear()
+    } catch (error) {
+      console.log(`wear sensor unavailable: ${error}`)
+    }
     this.note = ''
     // Restart on opening the page if Start was pressed and the service is no longer running
     if (load(WANTED_KEY) && !isRunning() && granted()) this.startService()
@@ -91,6 +91,7 @@ Page({
       save(WANTED_KEY, true)
       if (isRunning()) return this.refresh()
       this.note = load(DEBUG_KEY) ? describeLastRun(load(STATUS_KEY)) : ''
+      this.startedAt = this.time.getTime()
       const code = start({
         file: SERVICE_FILE,
         complete_func: ({ result }) => {
@@ -115,28 +116,35 @@ Page({
     stop({ file: SERVICE_FILE, complete_func: () => this.refresh() })
   },
   // What is wrong, if anything, in the order the user can act on it
-  state(s, reading) {
-    if (!isRunning()) return 'Stopped'
-    const age = this.time.getTime() - s.at
-    if (!s.at || age > MAX_AGE_MINUTES * 60_000) return 'No update yet'
+  state(s, measuring) {
+    if (!isRunning())
+      return load(WANTED_KEY) ? 'Stopped by the watch. Press Start' : 'Stopped'
+    const now = this.time.getTime()
+    if (!s.at || now - s.at > STATUS_MAX_AGE_MS) {
+      // Right after a start, the status is still the one of an earlier run
+      return now - this.startedAt <= STATUS_MAX_AGE_MS
+        ? 'Connecting'
+        : 'No update yet'
+    }
     if (s.link === 'phone') return 'Phone not connected'
     if (s.link === 'pc') return 'PC not reachable'
-    if (!reading) return 'Not measuring'
+    if (!measuring) return 'Not measuring'
     return s.link === 'ok' ? 'Sending' : 'Connecting'
   },
   refresh() {
     const s = load(STATUS_KEY) || {}
     // Read the sensor here too: the service cannot always save while the screen is on
-    const minute = this.time.getHours() * 60 + this.time.getMinutes()
-    const reading = latestReading(this.heartRate.getToday(), minute)
-    this.hrText.setProperty(hmUI.prop.TEXT, `HR ${reading?.hr ?? '--'}`)
-    const lines = [this.state(s, reading)]
+    const now = this.time.getTime()
+    const reading = readSensor(this.heartRate, this.wear, null, now)
+    // Only the service knows that a value has not changed for too long
+    const stale =
+      isRunning() && s.hr === null && now - s.at <= STATUS_MAX_AGE_MS
+    const hr = stale ? null : reading.hr
+    this.hrText.setProperty(hmUI.prop.TEXT, `HR ${hr ?? '--'}`)
+    const lines = [this.state(s, hr !== null)]
     if (load(DEBUG_KEY)) {
-      const raw = rawSensor(this.heartRate)
       lines.push(
-        `last=${raw.last} now=${minute}`,
-        raw.today,
-        raw.tail || '',
+        `last=${reading.last} worn=${reading.worn}`,
         `${s.at ? clock(s.at) : '--:--'} ${s.step || '-'}`,
         s.error || this.note
       )

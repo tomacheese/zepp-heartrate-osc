@@ -5,9 +5,11 @@ import {
   DIAG_KEY,
   EVENTS_KEY,
   PING_KEY,
+  SEND_LOG_KEY,
   STATE_KEY,
   URL_KEY,
 } from '../shared/url'
+import { exportText } from '../shared/view'
 
 const errorText = (e) => String((e && e.message) || JSON.stringify(e))
 
@@ -19,10 +21,14 @@ AppSideService(
     },
     onSettingsChange(event) {
       if (event && event.key === PING_KEY) this.ping()
+      if (event && event.key === SEND_LOG_KEY) this.sendLog()
     },
     onCall(data) {
       if (data && data.method === 'STOPPED')
-        return this.record('watch service destroyed', EVENTS_KEY)
+        return this.record(
+          `watch service destroyed ${data.reason || ''}`.trim(),
+          EVENTS_KEY
+        )
       if (!data || data.method !== 'HR') return
       // The watch repeats this until it gets a reply, so record it once
       if (data.prev && data.prev !== this.lastPrev) {
@@ -31,7 +37,13 @@ AppSideService(
       }
       const { hr } = data
       this.record(hr ? `received hr=${hr}` : 'no measurement')
-      if (data.raw) this.record(`raw ${data.raw}`)
+      // The watch repeats lines until it gets a reply, so skip the ones already recorded
+      const logs = data.logs || []
+      for (const [at, line] of logs) {
+        if (at <= (this.lastLogAt || 0)) continue
+        this.lastLogAt = at
+        this.record(line)
+      }
       this.update({
         watchAt: Date.now(),
         measuring: !!hr,
@@ -70,6 +82,13 @@ AppSideService(
         this.update({ test: { id, error, at: Date.now() } })
       })
     },
+    // Saves the records as a text file next to the relay
+    sendLog() {
+      const log = exportText((key) => this.settings.getItem(key))
+      this.send(this.url().replace(/\/hr$/, '/log'), 'POST', { log }).then(
+        (error) => this.update({ saved: { error, at: Date.now() } })
+      )
+    },
     update(patch) {
       const state = JSON.parse(this.settings.getItem(STATE_KEY) || '{}')
       this.settings.setItem(STATE_KEY, JSON.stringify({ ...state, ...patch }))
@@ -96,16 +115,22 @@ AppSideService(
     record(text, key = DIAG_KEY) {
       if (!this.isDebug()) return
       const now = new Date()
-      // Stops and restarts stay for days, so they carry a date
-      const date =
-        key === EVENTS_KEY ? `${now.getMonth() + 1}/${now.getDate()} ` : ''
+      const date = `${now.getMonth() + 1}/${now.getDate()} `
       const time = date + now.toTimeString().slice(0, 8)
       const old = this.settings.getItem(key)
-      const lines = [`${time} ${text}`, ...(old ? old.split('\n') : [])].slice(
+      // Enough for more than a day: up to three lines a minute, and far fewer stops
+      let lines = [`${time} ${text}`, ...(old ? old.split('\n') : [])].slice(
         0,
-        8
+        key === EVENTS_KEY ? 200 : 5000
       )
-      this.settings.setItem(key, lines.join('\n'))
+      // The storage quota is not documented: drop the older half until it fits
+      for (; lines.length > 0; lines = lines.slice(0, lines.length >> 1)) {
+        try {
+          return this.settings.setItem(key, lines.join('\n'))
+        } catch (error) {
+          console.log(`record failed: ${error}`)
+        }
+      }
     },
   })
 )

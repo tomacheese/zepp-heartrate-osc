@@ -50,7 +50,7 @@ The unverified devices are included because the [official device list](https://d
 
 ## Known limitations
 
-- Detecting that the watch has stopped measuring takes a few minutes: the last value is still sent for up to 3 minutes, and the relay sends `0` after another 150 seconds. This relies on undocumented details of the sensor history and has not been verified on real hardware.
+- The sensor gives no time of measurement. A removed watch is detected from its wear status; otherwise a value counts as stale only after it has stayed the same for 10 minutes. The relay sends `0` 150 seconds after the last value. This has not been verified on real hardware.
 - The relay speaks plain HTTP without authentication and is meant for use inside your LAN only. Anyone on the LAN can send values to it. Do not expose it to the internet.
 
 ## Setup
@@ -123,7 +123,7 @@ Press **Stop** to end it. Without pressing Stop, the background service starts a
 
 ## When there is no current reading
 
-Only a measurement from the last 3 minutes is sent, so set automatic monitoring to 1 minute. Without one, for example after you take the watch off, the watch still reports to the phone every minute but no value is sent. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. Both connections are retried every minute.
+Nothing is sent when the watch is not worn, or when the heart rate has not changed for 10 minutes (set automatic monitoring to 1 minute). The watch still reports to the phone every minute, and the background service keeps running. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. Both connections are retried every minute.
 
 ## Status and troubleshooting
 
@@ -137,7 +137,7 @@ The watch screen shows the current heart rate and one of these states:
 | `Phone not connected` | The Bluetooth connection, whether the Zepp app is running, and battery restrictions                               |
 | `PC not reachable`    | The URL, whether the relay is running, the firewall, and whether the phone and the PC are on the same LAN         |
 | `No update yet`       | The background service has not reported for over 3 minutes. Close and reopen the screen, or press Stop then Start |
-| `Stopped`             | Press Start                                                                                                       |
+| `Stopped`             | Press Start. `Stopped by the watch` means the system ended the background service                                 |
 
 The settings page on the phone shows the last heart rate, when the watch was last heard from, and the result of the last send. It refreshes when something new arrives, so reopen it to see whether the watch has gone silent.
 
@@ -146,6 +146,8 @@ Notifications appear when something goes wrong.
 ### Debug mode
 
 Turn on `Debug mode` at the bottom of the settings page to investigate a problem. It takes up to a minute to reach the watch. It adds records of stops, restarts and each send to the settings page, sensor details to the watch screen, and a notification when sending starts and succeeds. Nothing is recorded while it is off.
+
+The records keep more than a day: every reading with the raw sensor values and why it was or was not sent, every send, and every stop with whether Stop had been pressed. `Save the records on the PC` writes them to `watch-records.log` next to the relay. `Show the records as text` puts them in a text field to copy them from.
 
 ## Versions
 

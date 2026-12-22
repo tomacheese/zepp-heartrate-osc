@@ -1,4 +1,5 @@
 // Messages for the settings page: URL problems, send errors and debug records
+import { DIAG_KEY, EVENTS_KEY } from './url.js'
 
 export function urlProblem(url) {
   if (!url) return 'The URL is empty'
@@ -17,6 +18,20 @@ export function urlProblem(url) {
     return 'The port number must be 1 to 65535'
   if (m[3] !== '/hr') return 'End the URL with /hr'
   return ''
+}
+
+// All records as plain text, oldest first
+export function exportText(getItem) {
+  // toReversed() is too new for the phone's engine
+  const lines = (key) =>
+    // eslint-disable-next-line unicorn/no-array-reverse
+    (getItem(key) || '').split('\n').filter(Boolean).reverse()
+  return [
+    '== Stops and restarts',
+    ...lines(EVENTS_KEY),
+    '== Activity',
+    ...lines(DIAG_KEY),
+  ].join('\n')
 }
 
 export function describeError(error) {
@@ -45,8 +60,11 @@ export function describeLine(line) {
   if (!m) return line
   const [, time, text] = m
   if (text === 'side service started') return `${time} The phone side started`
-  if (text === 'watch service destroyed')
-    return `${time} The watch service ended (also after pressing Stop)`
+  const ended = text.match(/^watch service destroyed(?: by (Stop|the watch))?$/)
+  if (ended) {
+    const by = ended[1] === 'Stop' ? 'Stop was pressed' : 'Stop was not pressed'
+    return `${time} The watch service ended${ended[1] ? ` (${by})` : ''}`
+  }
   let r
   if (
     (r = text.match(

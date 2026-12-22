@@ -8,7 +8,8 @@ const sim = (globalThis.sim = {
   services: [],
   starts: 0,
   texts: [],
-  today: [],
+  hr: 67,
+  worn: 1,
   now: new Date(),
 })
 register({
@@ -28,15 +29,9 @@ register({
       setItem(k, v) { globalThis.sim.store[k] = v }
     }`,
   '@zos/sensor': `
-    export class HeartRate {
-      getLast() { return 87 }
-      getToday() { return globalThis.sim.today }
-    }
-    export class Time {
-      getTime() { return globalThis.sim.now.getTime() }
-      getHours() { return globalThis.sim.now.getHours() }
-      getMinutes() { return globalThis.sim.now.getMinutes() }
-    }`,
+    export class HeartRate { getLast() { return globalThis.sim.hr } }
+    export class Wear { getStatus() { return globalThis.sim.worn } }
+    export class Time { getTime() { return globalThis.sim.now.getTime() } }`,
   '@zos/device':
     'export const getDeviceInfo = () => ({ width: 390, height: 450 })',
 })
@@ -60,10 +55,13 @@ test('page restarts the service only while it is wanted', async (t) => {
 
   const screen = () => sim.texts.at(-1)
   sim.now = new Date(2026, 0, 1, 21, 50)
-  sim.today = []
-  sim.today[21 * 60 + 49] = 67
   sim.services = [] // stopped by the system
-  const status = { at: sim.now.getTime(), step: 'calling', link: 'ok' }
+  const status = {
+    at: sim.now.getTime(),
+    step: 'calling',
+    link: 'ok',
+    hr: 67,
+  }
   sim.store.status = status
   open()
   assert.equal(sim.starts, 2)
@@ -79,22 +77,36 @@ test('page restarts the service only while it is wanted', async (t) => {
     assert.equal(screen(), expected)
   }
 
+  sim.store.status = { ...status, at: status.at - 10 * 60_000 }
+  page.refresh()
+  assert.equal(screen(), 'Connecting') // just started, the status is old
+  page.startedAt = 0
+  page.refresh()
+  assert.equal(screen(), 'No update yet')
+
+  sim.worn = 0
   sim.store.status = status
-  sim.now = new Date(2026, 0, 1, 21, 53) // the measurement is now 4 minutes old
   page.refresh()
   assert.equal(screen(), 'Not measuring')
   assert.equal(sim.texts.at(-2), 'HR --')
 
+  sim.worn = 1
+  sim.store.status = { ...status, hr: null } // unchanged for too long
+  page.refresh()
+  assert.equal(screen(), 'Not measuring')
+
   sim.store.debug = true
   page.refresh()
-  // Debug mode shows what the sensor returns, unprocessed
-  assert.equal(
-    screen(),
-    'Not measuring\nlast=87 now=1313\nlen=1310 nonzero=1309:67\ntail=[null,null,null,null,67]\n21:50 calling\n'
-  )
+  assert.equal(screen(), 'Not measuring\nlast=67 worn=true\n21:50 calling\n')
+
+  // Not measuring never stops the service; only the watch or the user does
+  assert.equal(sim.services.length, 1)
+  sim.services = []
+  page.refresh()
+  assert.match(screen(), /^Stopped by the watch/)
 
   page.stopService()
   open()
   assert.equal(sim.starts, 2) // no restart after Stop
-  assert.match(screen(), /^Stopped/)
+  assert.match(screen(), /^Stopped\n/)
 })

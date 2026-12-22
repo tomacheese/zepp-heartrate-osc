@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace ZeppHeartRateOsc.Relay;
 
@@ -9,6 +10,9 @@ internal static class RelayApp
 {
     /// <summary>OSC address of the avatar parameter.</summary>
     public const string OscAddress = "/avatar/parameters/HR";
+
+    /// <summary>File name of the watch records, next to the relay.</summary>
+    public const string LogFileName = "watch-records.log";
 
     /// <summary>Builds the web application.</summary>
     /// <param name="port">HTTP port to listen on, on all interfaces.</param>
@@ -95,6 +99,8 @@ internal static class RelayApp
             return Results.Json(new { ok = true });
         });
 
+        app.MapPost("/log", SaveLogAsync);
+
         return app;
     }
 
@@ -102,6 +108,45 @@ internal static class RelayApp
     /// <param name="message">Text to write.</param>
     public static void Log(string message) =>
         Console.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}");
+
+    /// <summary>Saves the debug records of the mini program to a text file.</summary>
+    /// <param name="request">Request with a JSON body of the form <c>{"log": "..."}</c>.</param>
+    /// <returns>The response.</returns>
+    private static async Task<IResult> SaveLogAsync(HttpRequest request)
+    {
+        if (request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) != true)
+        {
+            return Error(415, "content-type must be application/json");
+        }
+
+        // A day of records is far larger than a reading.
+        request.HttpContext.Features.GetRequiredFeature<IHttpMaxRequestBodySizeFeature>().MaxRequestBodySize = 2 * 1024 * 1024;
+        try
+        {
+            using JsonDocument body = await JsonDocument.ParseAsync(request.Body).ConfigureAwait(false);
+            if (body.RootElement.ValueKind != JsonValueKind.Object
+                || !body.RootElement.TryGetProperty("log", out JsonElement text)
+                || text.ValueKind != JsonValueKind.String)
+            {
+                return Error(400, "log must be a string");
+            }
+
+            // The name is fixed, so a request can only replace this one file.
+            var path = Path.Combine(AppContext.BaseDirectory, LogFileName);
+            await File.WriteAllTextAsync(path, text.GetString()).ConfigureAwait(false);
+            Log($"watch records saved to {path}");
+            return Results.Json(new { ok = true });
+        }
+        catch (JsonException)
+        {
+            return Error(400, "log must be a string");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log($"cannot save the watch records: {exception.Message}");
+            return Error(500, "cannot save the records");
+        }
+    }
 
     /// <summary>Sends a heart rate of 0, meaning that there is no current reading.</summary>
     /// <param name="udp">OSC socket.</param>

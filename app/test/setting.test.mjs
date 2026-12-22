@@ -101,6 +101,16 @@ test('settings page', async () => {
   ) // only the latest 5
   assert.ok(!full.includes('"Destination"'))
   assert.match(render({ ping: String(at) }), /Checking/)
+  const exported = render({
+    debug: 'on',
+    showLog: 'on',
+    events: '12/23 00:10:00 watch service destroyed by the watch',
+    diag: '12/23 00:11:00 POST OK\n12/23 00:10:30 received hr=70',
+  })
+  assert.match(exported, /Stop was not pressed/)
+  assert.ok(
+    exported.includes(String.raw`received hr=70\n12/23 00:11:00 POST OK`)
+  )
 
   const old = at - 5 * 60 * 1000
   const gone = render({

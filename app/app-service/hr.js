@@ -1,14 +1,15 @@
 import { appPlugin } from '@zeppos/zml/3.0/module/messaging/plugin/app'
 import { notify } from '@zos/notification'
-import { HeartRate, Time } from '@zos/sensor'
+import { HeartRate, Time, Wear } from '@zos/sensor'
 import { LocalStorage } from '@zos/storage'
 import { log } from '@zos/utils'
 import {
   DEBUG_KEY,
   describeLastRun,
-  latestReading,
-  rawSensor,
+  readSensor,
   STATUS_KEY,
+  todayShape,
+  WANTED_KEY,
 } from '../shared/hr'
 
 const logger = log.getLogger('hr-service')
@@ -53,6 +54,9 @@ AppService({
       onCall: (data) => this.onResult(data),
     }
     this.zml.onCreate()
+    // Debug records that the phone has not confirmed yet
+    this.unsent = []
+    this.keep('service started')
     // An exception while receiving must not take the whole service down
     const transport = this.zml.messaging.transport
     const receive = transport.onFragmentData.bind(transport)
@@ -68,17 +72,28 @@ AppService({
     }
     // Never use onCurrentChange: it starts continuous measurement. Only read the automatic measurements
     const heartRate = new HeartRate()
+    let wear
+    try {
+      wear = new Wear()
+    } catch (error) {
+      logger.log(`wear sensor unavailable: ${error}`)
+    }
     const run = () => {
-      const minute = this.time.getHours() * 60 + this.time.getMinutes()
-      let raw
+      const reading = readSensor(
+        heartRate,
+        wear,
+        this.seen,
+        this.time.getTime()
+      )
+      this.seen = reading.seen
+      const lost = reading.hr === null && this.measuring !== false
+      this.measuring = reading.hr !== null
+      this.hr = reading.hr
       if (this.debug) {
-        const r = rawSensor(heartRate)
-        raw = `last=${r.last} now=${minute} ${r.today} ${r.tail || ''}`
+        this.keep(
+          `last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}`
+        )
       }
-      const reading = latestReading(heartRate.getToday(), minute)
-      const lost = !reading && this.measuring !== false
-      this.measuring = !!reading
-      this.hr = reading ? reading.hr : null
       const silent = this.pending >= 2
       let notice = lost ? 'no valid HR' : null
       if (silent) {
@@ -87,7 +102,7 @@ AppService({
         // ZML detects a failed handshake ("shake") with a timer. Timers may not run in an App Service, and a
         // pending shake is never resent, so reset it here (2 = waiting for the reply, 1 = not connected)
         if (transport.shakeStatus === 2) transport.shakeStatus = 1
-      } else if (reading && !this.answered && this.debug) {
+      } else if (this.measuring && !this.answered && this.debug) {
         notice = 'sending'
       }
       this.report({ step: 'calling' }, notice)
@@ -103,7 +118,12 @@ AppService({
         // One-way send: do not wait for completion, the result arrives in onResult.
         // Sent without a reading too, so that the phone knows the watch is connected
         this.zml.messaging
-          .call({ method: 'HR', hr: this.hr, prev: this.prev, raw })
+          .call({
+            method: 'HR',
+            hr: this.hr,
+            prev: this.prev,
+            logs: this.unsent,
+          })
           .catch(failed)
         // A step left at 'calling' means the service stopped inside call()
         if (!silent) this.report({ step: 'called' })
@@ -129,6 +149,7 @@ AppService({
     if (!data || data.method !== 'HR_RESULT') return
     this.pending = 0
     this.answered = true
+    this.unsent = []
     this.prev = '' // the phone has received the previous state
     this.debug = !!data.debug
     save(DEBUG_KEY, this.debug)
@@ -146,7 +167,11 @@ AppService({
       try {
         // The connection closes right after this, so send directly instead of call(), which waits for a shake (type 3 = one-way)
         this.zml.messaging.transport.sendJson({
-          json: { method: 'STOPPED' },
+          json: {
+            method: 'STOPPED',
+            // The page clears this before it stops the service
+            reason: load(WANTED_KEY) ? 'by the watch' : 'by Stop',
+          },
           type: 3,
           contentType: 2,
           dataType: 0,
@@ -160,6 +185,13 @@ AppService({
     } catch (error) {
       logger.log(`close failed: ${error}`)
     }
+  },
+  keep(line) {
+    if (!this.debug) return
+    const at = this.time.getTime()
+    const clock = new Date(at).toTimeString().slice(0, 8)
+    // Lines pile up while the phone does not answer, so keep only the last hour
+    this.unsent = [...this.unsent, [at, `watch ${clock} ${line}`]].slice(-60)
   },
   report({ step, ...fields }, notice) {
     if (step) this.step = step

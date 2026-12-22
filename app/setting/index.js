@@ -4,10 +4,17 @@ import {
   DIAG_KEY,
   EVENTS_KEY,
   PING_KEY,
+  SEND_LOG_KEY,
+  SHOW_LOG_KEY,
   STATE_KEY,
   URL_KEY,
 } from '../shared/url'
-import { describeError, describeLine, urlProblem } from '../shared/view'
+import {
+  describeError,
+  describeLine,
+  exportText,
+  urlProblem,
+} from '../shared/view'
 
 // Sizes and type follow Material 3 list items and section headers; the blue is the accent of melianmiko/ZeppOS-Libraries
 const INK = '#1d1b20'
@@ -157,6 +164,48 @@ AppSettingsPage({
         : [row([text('None', { color: SUB })])]
     }
 
+    const showLog = settingsStorage.getItem(SHOW_LOG_KEY) === 'on'
+    const exportRows = () => [
+      actionRow(
+        Button({
+          label: 'Save the records on the PC',
+          style: ACTION,
+          onClick: () =>
+            settingsStorage.setItem(SEND_LOG_KEY, String(Date.now())),
+        })
+      ),
+      ...(state.saved
+        ? [
+            item(
+              'Saved on the PC',
+              `${state.saved.error ? 'Failed' : 'OK'} ${clock(state.saved.at)}`,
+              state.saved.error
+                ? describeError(state.saved.error)
+                : 'watch-records.log, next to the relay'
+            ),
+          ]
+        : []),
+      actionRow(
+        Button({
+          label: showLog ? 'Hide the text' : 'Show the records as text',
+          style: ACTION,
+          onClick: () =>
+            settingsStorage.setItem(SHOW_LOG_KEY, showLog ? 'off' : 'on'),
+        })
+      ),
+      ...(showLog
+        ? [
+            actionRow(
+              TextInput({
+                label: 'Open, select all and copy',
+                value: exportText((key) => settingsStorage.getItem(key)),
+                labelStyle: ACTION,
+              })
+            ),
+          ]
+        : []),
+    ]
+
     return View({ style: { background: '#ffffff', paddingBottom: '32px' } }, [
       group('Current status', statusRows(state)),
       group('Destination (relay on the PC)', [
@@ -192,6 +241,7 @@ AppSettingsPage({
         ? [
             group('Stops and restarts', records(EVENTS_KEY, 8)),
             group('Recent activity', records(DIAG_KEY, 5)),
+            group('Export', exportRows()),
           ]
         : []),
       group('Troubleshooting', [

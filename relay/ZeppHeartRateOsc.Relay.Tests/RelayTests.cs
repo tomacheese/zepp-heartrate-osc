@@ -74,6 +74,27 @@ public class RelayTests
         Assert.Equal(0, BinaryPrimitives.ReadInt32BigEndian((await udp.ReceiveAsync(token)).Buffer.AsSpan(28)));
     }
 
+    /// <summary>Debug records larger than a reading are saved next to the relay.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task PostLogSavesTheRecordsAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        CancellationToken token = timeout.Token;
+        var port = FreePort();
+        await using WebApplication app = RelayApp.Create(port, "127.0.0.1", 9);
+        await app.StartAsync(token);
+        using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+        var log = new string('a', 100_000);
+        using var body = new StringContent($"{{\"log\":\"{log}\"}}", Encoding.UTF8, "application/json");
+
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(new Uri("/log", UriKind.Relative), body, token)).StatusCode);
+        Assert.Equal(log, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, RelayApp.LogFileName), token));
+
+        using var wrong = new StringContent("{}", Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(new Uri("/log", UriKind.Relative), wrong, token)).StatusCode);
+    }
+
     /// <summary>Picks an unused TCP port.</summary>
     /// <returns>The port number.</returns>
     private static int FreePort()

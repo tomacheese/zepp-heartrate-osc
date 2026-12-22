@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describeLastRun, isValidHr, latestReading, rawSensor } from './hr.js'
+import { describeLastRun, isValidHr, readSensor } from './hr.js'
 
 test('isValidHr', () => {
   for (const hr of [1, 72, 254]) assert.equal(isValidHr(hr), true, String(hr))
@@ -21,20 +21,18 @@ test('describeLastRun', () => {
   )
 })
 
-test('latestReading ignores old and missing measurements', () => {
-  const today = [60, 70, 0, 0, 255]
-  assert.deepEqual(latestReading(today, 4), { hr: 70, age: 3 })
-  assert.equal(latestReading(today, 5), null) // 4 minutes old
-  assert.equal(latestReading([], 0), null)
-})
-
-test('rawSensor reports what the sensor returns', () => {
-  const sensor = (today) => ({ getLast: () => 91, getToday: () => today })
-  assert.deepEqual(rawSensor(sensor([0, 60, 0, 0, 0, 0, 0])), {
-    last: 91,
-    today: 'len=7 nonzero=1:60',
-    tail: 'tail=[0,0,0,0,0]',
-  })
-  assert.equal(rawSensor(sensor([])).today, 'len=0 nonzero=none')
-  assert.equal(rawSensor(sensor()).today, 'today=undefined')
+test('readSensor drops readings that are not current', () => {
+  const heart = (hr) => ({ getLast: () => hr })
+  const worn = { getStatus: () => 1 }
+  const minute = 60_000
+  const first = readSensor(heart(70), worn, null, 0)
+  assert.equal(first.hr, 70)
+  // unchanged for too long
+  assert.equal(readSensor(heart(70), worn, first.seen, 10 * minute).hr, 70)
+  assert.equal(readSensor(heart(70), worn, first.seen, 11 * minute).hr, null)
+  assert.equal(readSensor(heart(71), worn, first.seen, 11 * minute).hr, 71)
+  // not worn, not measured, or no wear sensor
+  assert.equal(readSensor(heart(70), { getStatus: () => 0 }, null, 0).hr, null)
+  assert.equal(readSensor(heart(0), worn, null, 0).hr, null)
+  assert.equal(readSensor(heart(70), undefined, null, 0).hr, 70)
 })

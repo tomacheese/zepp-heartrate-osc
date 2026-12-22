@@ -21,18 +21,12 @@ const stubs = {
       if (globalThis.sim.sensorError) throw new Error('sensor error')
       return globalThis.sim.hr
     }
-    getToday() {
-      // One value per minute; the clock is fixed at 12:00
-      const today = []
-      today[12 * 60 - (globalThis.sim.age ?? 0)] = this.getLast()
-      return today
-    } }
+    }
     export class Time {
-      getTime() { return Date.now() }
-      getHours() { return 12 }
-      getMinutes() { return 0 }
+      getTime() { return Date.now() + (globalThis.sim.offset ?? 0) }
       onPerMinute(f) { globalThis.sim.tick = f }
-    }`,
+    }
+    export class Wear { getStatus() { return globalThis.sim.worn ?? 1 } }`,
   // While screenOn is set, refuse writes like a watch with its screen on
   '@zos/storage': `
     export class LocalStorage {
@@ -170,15 +164,24 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.deepEqual(diag, [])
   assert.equal(state.measuring, true)
 
-  // An old measurement is not sent, and the phone is told that there is none
-  sim.age = 4
-  const sent = received.length
-  sim.tick()
-  await until(() => state.measuring === false && service.pending === 0)
-  assert.equal(sim.notices.at(-1), 'no valid HR')
-  assert.equal(received.length, sent)
-  assert.equal(sim.store.status?.link ?? service.link, 'ok') // the PC is still checked
-  sim.age = 0
+  // Without a current reading nothing is sent, the phone is told, and the service keeps running
+  for (const lose of [
+    () => (sim.worn = 0),
+    () => (sim.offset = 11 * 60_000), // the value has not changed for too long
+  ]) {
+    lose()
+    const sent = received.length
+    sim.tick()
+    await until(() => state.measuring === false && service.pending === 0)
+    assert.equal(received.length, sent)
+    assert.equal(service.link, 'ok') // the PC is still checked
+    sim.worn = 1
+    sim.offset = 0
+    sim.hr = 89
+    sim.tick()
+    await until(() => state.measuring === true && service.pending === 0)
+  }
+  assert.ok(sim.notices.includes('no valid HR'))
 
   phone.postMessage(['url', url + '-wrong'])
   sim.hr = 90
@@ -217,7 +220,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.ok(diag.some((d) => d.includes('POST OK')))
   // The raw sensor values are recorded from the next run on
   sim.tick()
-  await until(() => diag.some((d) => d.includes('raw last=70 now=720 len=721')))
+  await until(() => diag.some((d) => d.includes('last=70 worn=true')))
   sim.tick()
   await until(() => sim.store.status.step === 'replied')
 
