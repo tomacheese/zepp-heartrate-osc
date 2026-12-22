@@ -1,4 +1,4 @@
-// Japanese text for the settings page: URL problems, send errors and side service log lines
+// Messages for the settings page: URL problems and send errors
 
 export function urlProblem(url) {
   if (!url) return 'The URL is empty'
@@ -28,43 +28,4 @@ export function describeError(error) {
   return http
     ? `The PC was reached but rejected the request (HTTP ${http[1]}). Check the URL`
     : `Could not connect (${error.replace(/ \([\d.]+s\)$/, '')})`
-}
-
-const STEPS = {
-  read: 'after reading the heart rate',
-  calling: 'while sending',
-  called: 'while waiting for a reply',
-  replied: 'while waiting for the next send',
-  call: 'after a failed send',
-  receive: 'after a failed receive',
-  tick: 'after a processing error',
-}
-
-export function describeLine(line) {
-  const m = line.match(/^((?:\d+\/\d+ )?\d\d:\d\d:\d\d) (.*)$/)
-  if (!m) return line
-  const [, time, text] = m
-  if (text === 'side service started') return `${time} The phone side started`
-  if (text === 'watch service destroyed')
-    return `${time} The watch service ended (also after pressing Stop)`
-  let r
-  if (
-    (r = text.match(
-      /^watch restarted: last (\d\d:\d\d) step=(\w+) (no )?onDestroy$/
-    ))
-  ) {
-    const how = r[3]
-      ? 'it stopped without an end signal'
-      : 'it sent an end signal'
-    return `${time} The watch service restarted. The previous run was last seen at ${r[1]} ${STEPS[r[2]] || 'at an unknown step'}, and ${how}`
-  }
-  if ((r = text.match(/^received hr=(\d+)$/)))
-    return `${time} Received heart rate ${r[1]}`
-  if ((r = text.match(/^POST (.*)$/))) {
-    return `${time} ${r[1] === 'OK' ? 'Sent to the PC' : `Could not send to the PC: ${describeError(r[1])}`}`
-  }
-  if ((r = text.match(/^GET "[^"]*" (.*)$/))) {
-    return `${time} Connection test ${r[1] === 'OK' ? 'succeeded' : `failed: ${describeError(r[1])}`}`
-  }
-  return line
 }

@@ -2,15 +2,8 @@ import * as hmUI from '@zos/ui'
 import { start, stop, getAllAppServices } from '@zos/app-service'
 import { queryPermission, requestPermission } from '@zos/app'
 import { LocalStorage } from '@zos/storage'
-import { HeartRate } from '@zos/sensor'
 import { getDeviceInfo } from '@zos/device'
-import {
-  clock,
-  describeLastRun,
-  SERVICE_FILE,
-  STATUS_KEY,
-  WANTED_KEY,
-} from '../shared/hr'
+import { clock, SERVICE_FILE, STATUS_KEY, WANTED_KEY } from '../shared/hr'
 
 const PERMISSIONS = ['device:os.bg_service']
 const isRunning = () => getAllAppServices().includes(SERVICE_FILE)
@@ -67,8 +60,6 @@ Page({
       hmUI.widget.BUTTON,
       button(345, 'Stop', 0x9a_2b_2b, () => this.stopService())
     )
-    this.heartRate = new HeartRate()
-    this.note = ''
     // Restart on opening the page if Start was pressed and the service is no longer running
     if (load(WANTED_KEY) && !isRunning() && granted()) this.startService()
     this.refresh()
@@ -81,7 +72,6 @@ Page({
     const run = () => {
       save(WANTED_KEY, true)
       if (isRunning()) return this.refresh()
-      this.note = describeLastRun(load(STATUS_KEY))
       const code = start({
         file: SERVICE_FILE,
         complete_func: ({ result }) => {
@@ -102,7 +92,6 @@ Page({
   },
   stopService() {
     save(WANTED_KEY, false)
-    this.note = ''
     stop({ file: SERVICE_FILE, complete_func: () => this.refresh() })
   },
   refresh() {
@@ -113,7 +102,7 @@ Page({
     this.hrText.setProperty(hmUI.prop.TEXT, `HR ${s.hr || '--'}`)
     this.statusText.setProperty(
       hmUI.prop.TEXT,
-      `${isRunning() ? 'running' : 'stopped'} / sensor ${this.heartRate.getLast()}\n${at} ${send} (${s.step || '-'})\n${s.error || this.note}`
+      `${isRunning() ? 'running' : 'stopped'}\n${at} ${send}\n${s.error || ''}`
     )
   },
 })

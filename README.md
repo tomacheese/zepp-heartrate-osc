@@ -119,6 +119,8 @@ Choose your watch. A QR code appears in the terminal. Enable developer mode in t
 
 Open "HR OSC" on the watch and press **Start**. Allow the background service when asked. You can close the screen afterwards, and the relay prints a line such as `hr=72 ts=...` every minute.
 
+Notifications appear only when something goes wrong.
+
 Press **Stop** to end it. Without pressing Stop, the background service starts again after a reboot of the watch. After reinstalling the mini program, press Stop and then Start.
 
 ## Versions

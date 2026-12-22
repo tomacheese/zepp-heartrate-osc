@@ -116,11 +116,9 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   })
   t.after(() => phone.terminate())
   await once(phone, 'message') // 'ready'
-  const diag = []
   let state = {}
   phone.on('message', (msg) => {
-    if (typeof msg === 'string') diag.unshift(msg)
-    else if (msg.state) state = msg.state
+    if (msg.state) state = msg.state
     else frame(4, Buffer.from(msg))
   })
 
@@ -136,7 +134,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
 
   // connection test without the watch
   phone.postMessage(['ping', '1'])
-  await until(() => diag[0]?.includes('/health" OK'))
+  await until(() => state.test?.error === '')
 
   // A lost first shake is resent after counting unanswered sends
   sim.dropShake = true
@@ -147,15 +145,14 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   await settle()
   sim.tick()
   await settle()
-  assert.deepEqual(sim.notices, ['sending', 'no reply from phone'])
+  assert.deepEqual(sim.notices, ['no reply from phone'])
   assert.deepEqual(received, [])
   sim.dropShake = false
   sim.tick()
   sim.tick()
   sim.tick()
-  await notice('sent OK')
+  await until(() => service.pending === 0)
   assert.ok(received.length > 0 && received.every((hr) => hr === 88))
-  assert.ok(diag[0].includes('POST') || diag[0].includes('received hr=88'))
 
   sim.hr = 255
   sim.tick()
@@ -166,6 +163,16 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   sim.tick()
   await notice('phone NG: HTTP 404')
   assert.ok(!received.includes(90))
+
+  // The same error is notified again after a success in between
+  phone.postMessage(['url', url])
+  sim.tick()
+  await until(() => service.pending === 0)
+  const notices = sim.notices.length
+  phone.postMessage(['url', url + '-wrong'])
+  sim.tick()
+  await until(() => sim.notices.length > notices)
+  assert.equal(sim.notices.at(-1), 'phone NG: HTTP 404')
 
   // When the PC is unreachable, the reason carries the elapsed seconds
   phone.postMessage(['url', 'http://127.0.0.1:1/hr'])
@@ -183,25 +190,10 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.match(sim.notices.at(-1), /^receive error:/)
   sim.hr = 70
   sim.tick()
-  await until(
-    () => received.includes(70) && sim.store.status.step === 'replied'
-  )
+  await until(() => received.includes(70) && sim.store.status.ok === true)
 
   // state shown at the top of the settings page
   assert.equal(state.hr, 70)
   assert.equal(state.send.error, '')
   assert.equal(state.test.error, '')
-
-  // A stop is recorded on the phone, and the next start reports how the previous run ended
-  service.onDestroy()
-  await until(() => diag.some((d) => d.includes('watch service destroyed')))
-  assert.equal(sim.store.status.destroyed, true)
-  service.onInit()
-  await until(() =>
-    diag.some(
-      (d) =>
-        d.includes('watch restarted: last') &&
-        d.includes('step=replied onDestroy')
-    )
-  )
 })

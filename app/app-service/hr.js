@@ -3,7 +3,7 @@ import { notify } from '@zos/notification'
 import { HeartRate, Time } from '@zos/sensor'
 import { LocalStorage } from '@zos/storage'
 import { log } from '@zos/utils'
-import { describeLastRun, isValidHr, STATUS_KEY } from '../shared/hr'
+import { isValidHr, STATUS_KEY } from '../shared/hr'
 
 const logger = log.getLogger('hr-service')
 const errorText = (e) => String((e && e.message) || e)
@@ -11,12 +11,6 @@ const errorText = (e) => String((e && e.message) || e)
 AppService({
   onInit() {
     this.time = new Time()
-    // Read how the previous run ended before overwriting it
-    try {
-      this.prev = describeLastRun(new LocalStorage().getItem(STATUS_KEY))
-    } catch (error) {
-      logger.log(`read failed: ${error}`)
-    }
     try {
       this.start()
     } catch (error) {
@@ -44,7 +38,7 @@ AppService({
         receive(data)
       } catch (error) {
         this.report(
-          { hr: this.hr, ok: false, step: 'receive', error: errorText(error) },
+          { hr: this.hr, ok: false, error: errorText(error) },
           `receive error: ${errorText(error)}`
         )
       }
@@ -55,38 +49,28 @@ AppService({
       const hr = heartRate.getLast()
       if (!isValidHr(hr))
         return this.report(
-          { hr: null, ok: null, step: 'read', error: `invalid: ${hr}` },
+          { hr: null, ok: null, error: `invalid: ${hr}` },
           'no valid HR'
         )
       const silent = this.pending >= 2
       if (silent) {
-        this.report(
-          { hr, ok: false, step: 'calling', error: 'no reply' },
-          'no reply from phone'
-        )
+        this.report({ hr, ok: false, error: 'no reply' }, 'no reply from phone')
         // ZML detects a failed handshake ("shake") with a timer. Timers may not run in an App Service, and a
         // pending shake is never resent, so reset it here (2 = waiting for the reply, 1 = not connected)
         if (transport.shakeStatus === 2) transport.shakeStatus = 1
       } else {
-        this.report(
-          { hr, ok: null, step: 'calling', error: '' },
-          this.answered ? null : 'sending'
-        )
+        this.report({ hr, ok: null, error: '' })
       }
       this.hr = hr
       this.pending++
       const failed = (e) =>
         this.report(
-          { hr, ok: false, step: 'call', error: errorText(e) },
+          { hr, ok: false, error: errorText(e) },
           `watch NG: ${errorText(e)}`
         )
       try {
         // One-way send: do not wait for completion, the result arrives in onResult
-        this.zml.messaging
-          .call({ method: 'HR', hr, prev: this.prev })
-          .catch(failed)
-        // A step left at 'calling' means the service stopped inside call()
-        if (!silent) this.report({ hr, ok: null, step: 'called', error: '' })
+        this.zml.messaging.call({ method: 'HR', hr }).catch(failed)
       } catch (error) {
         failed(error)
       }
@@ -97,7 +81,7 @@ AppService({
         run()
       } catch (error) {
         this.report(
-          { hr: this.hr, ok: false, step: 'tick', error: errorText(error) },
+          { hr: this.hr, ok: false, error: errorText(error) },
           `tick error: ${errorText(error)}`
         )
       }
@@ -108,27 +92,15 @@ AppService({
   onResult(data) {
     if (!data || data.method !== 'HR_RESULT') return
     this.pending = 0
-    this.answered = true
-    this.prev = '' // the phone has received the previous state
+    // Forget the last error so that it is notified again if it comes back
+    if (data.ok) this.notice = ''
     this.report(
-      { hr: this.hr, ok: data.ok, step: 'replied', error: data.error },
-      data.ok ? 'sent OK' : `phone NG: ${data.error}`
+      { hr: this.hr, ok: data.ok, error: data.error },
+      data.ok ? null : `phone NG: ${data.error}`
     )
   },
   onDestroy() {
-    this.report({ ...this.last, destroyed: true }, 'service destroyed')
     if (!this.zml) return
-    try {
-      // The connection closes right after this, so send directly instead of call(), which waits for a shake (type 3 = one-way)
-      this.zml.messaging.transport.sendJson({
-        json: { method: 'STOPPED' },
-        type: 3,
-        contentType: 2,
-        dataType: 0,
-      })
-    } catch (error) {
-      logger.log(`stop message failed: ${error}`)
-    }
     try {
       this.zml.onDestroy()
     } catch (error) {
@@ -136,7 +108,6 @@ AppService({
     }
   },
   report(status, notice) {
-    this.last = status
     logger.log(JSON.stringify(status))
     // File writes may be refused while the screen is on, so ignore a failed save
     try {

@@ -45,16 +45,12 @@ test('page restarts the service only while it is wanted', async (t) => {
   sim.services = [] // stopped by the system
   sim.store.status = {
     at: new Date(2026, 0, 1, 21, 50).getTime(),
-    step: 'calling',
     hr: 67,
     ok: null,
   }
   open()
   assert.equal(sim.starts, 2)
-  assert.match(
-    sim.texts.at(-1),
-    /running \/ sensor 87\n21:50 no result \(calling\)\nlast 21:50 step=calling no onDestroy/
-  )
+  assert.match(sim.texts.at(-1), /^running\n21:50 no result\n/)
 
   page.stopService()
   open()

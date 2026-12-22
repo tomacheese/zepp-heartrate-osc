@@ -11,7 +11,6 @@ const listeners = []
 const setItem = (key, value) => {
   const oldValue = store[key]
   store[key] = value
-  if (key === 'diag' || key === 'events') parentPort.postMessage(value)
   if (key === 'state') parentPort.postMessage({ state: JSON.parse(value) })
   for (const f of listeners) f({ key, newValue: value, oldValue })
 }

@@ -1,12 +1,5 @@
-import {
-  DEFAULT_URL,
-  DIAG_KEY,
-  EVENTS_KEY,
-  PING_KEY,
-  STATE_KEY,
-  URL_KEY,
-} from '../shared/url'
-import { describeError, describeLine, urlProblem } from '../shared/view'
+import { DEFAULT_URL, PING_KEY, STATE_KEY, URL_KEY } from '../shared/url'
+import { describeError, urlProblem } from '../shared/view'
 
 // Sizes and type follow Material 3 list items and section headers; the blue is the accent of melianmiko/ZeppOS-Libraries
 const INK = '#1d1b20'
@@ -71,16 +64,6 @@ const ACTION = {
 }
 const actionRow = (control) =>
   View({ style: { borderBottom: RULE } }, [control])
-// A record shows its time above and its text below
-const record = (recordLine) => {
-  const [, time, body] = recordLine.match(
-    /^((?:\d+\/\d+ )?\d\d:\d\d:\d\d) (.*)$/
-  ) || [null, '', recordLine]
-  return row([
-    text(time, SUPPORT),
-    text(body, { fontSize: '14px', lineHeight: '20px', marginTop: '4px' }),
-  ])
-}
 const group = (title, children) =>
   View({}, [
     View({ style: { padding: '32px 16px 8px', borderBottom: RULE } }, [
@@ -140,16 +123,6 @@ AppSettingsPage({
         ? 'This is the default. Change it to the address of your PC'
         : 'Saved')
     const state = JSON.parse(settingsStorage.getItem(STATE_KEY) || '{}')
-    const records = (key, count) => {
-      const lines = (settingsStorage.getItem(key) || '')
-        .split('\n')
-        .filter(Boolean)
-        .slice(0, count)
-      return lines.length > 0
-        ? lines.map((l) => record(describeLine(l)))
-        : [row([text('None', { color: SUB })])]
-    }
-
     return View({ style: { background: '#ffffff', paddingBottom: '32px' } }, [
       group('Current status', statusRows(state)),
       group('Destination (relay on the PC)', [
@@ -181,8 +154,6 @@ AppSettingsPage({
         ),
         testRow(state.test, settingsStorage.getItem(PING_KEY)),
       ]),
-      group('Stops and restarts', records(EVENTS_KEY, 8)),
-      group('Recent activity', records(DIAG_KEY, 5)),
     ])
   },
 })
