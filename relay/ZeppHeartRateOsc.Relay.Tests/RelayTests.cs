@@ -46,6 +46,9 @@ public class RelayTests
         Assert.Equal(",i", Encoding.UTF8.GetString(packet, 24, 2));
         Assert.Equal(123, BinaryPrimitives.ReadInt32BigEndian(packet.AsSpan(28)));
 
+        // A ts that is not a number is ignored rather than failing the request
+        Assert.Equal(HttpStatusCode.OK, (await Post("{\"hr\":123,\"ts\":{\"toString\":null}}")).StatusCode);
+
         var health = await client.GetStringAsync(new Uri("/health", UriKind.Relative), token);
         Assert.Contains("\"hr\":123", health);
     }

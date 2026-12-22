@@ -14,8 +14,8 @@ Sends the latest automatic heart rate measurement of an Amazfit watch (verified 
 Mini program (run in `app/`; Node.js version in `app/.node-version`, pnpm):
 
 - Install: `pnpm install`
-- Lint (also checks `relay/*.js` formatting): `pnpm run lint`; auto-fix: `pnpm run fix`
-- Test (includes `relay/relay.test.js`): `pnpm test`
+- Lint (also checks `README.md` formatting): `pnpm run lint`; auto-fix: `pnpm run fix`
+- Test: `pnpm test`
 - Build: `pnpm run build`
 
 C# relay (run at the repository root, .NET 10 SDK):
@@ -31,13 +31,11 @@ C# relay (run at the repository root, .NET 10 SDK):
 - `app/page/`: Start/Stop screen on the watch. `app/setting/`: settings page on the phone.
 - `app/shared/`: code shared between the above. `app/test/`: tests with doubles of the Zepp OS runtime.
 - `relay/ZeppHeartRateOsc.Relay/`: C# relay, shipped in releases. `relay/ZeppHeartRateOsc.Relay.Tests/`: xUnit tests.
-- `relay/relay.js`: dependency-free Node.js relay.
 
 ## Project constraints
 
 - Keep `@zeppos/zml` pinned at `0.0.43`: newer releases break the QuickJS compiler bundled with zeus. `pnpm run build` is the check that catches such compile errors, so run it after changing app code or dependencies.
 - In the Zepp App Service, timers may not run, and only the `get*` APIs of `@zos/app` are usable.
-- `relay/relay.js` and the C# relay must keep the same behavior until the C# one is verified on real hardware. Change both together.
 - Never put real LAN addresses or machine names in code or docs. Use the `192.0.2.x` documentation addresses.
 - Do not run `zeus login` or handle Zepp credentials.
 

@@ -1,12 +1,11 @@
-// End to end without devices: App Service -> Side Service -> relay -> OSC.
+// End to end without devices: App Service -> Side Service -> HTTP to the PC relay.
 // Both sides run the real ZML; only BLE and the Zepp APIs are stubbed.
 // It also mimics App Service limits: only get* from @zos/app, and no getApp on the watch side.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import dgram from 'node:dgram'
+import { createServer } from 'node:http'
 import { Worker } from 'node:worker_threads'
 import { register } from './resolve.mjs'
-import { spawn } from 'node:child_process'
 import { EventEmitter, once } from 'node:events'
 
 const sim = (globalThis.sim = {
@@ -95,29 +94,22 @@ const zos = {
 globalThis.__$$R$$__ = (name) => zos[name] ?? {}
 globalThis.Logger = { getLogger: () => quiet }
 
-test('heart rate reaches OSC', { timeout: 10_000 }, async (t) => {
-  const udp = dgram.createSocket('udp4')
-  udp.bind(0, '127.0.0.1')
-  await once(udp, 'listening')
-  t.after(() => udp.close())
-  const packets = []
-  udp.on('message', (m) => packets.push(m.readInt32BE(m.length - 4)))
-
-  const relay = spawn(
-    process.execPath,
-    [new URL('../../relay/relay.js', import.meta.url).pathname],
-    {
-      env: {
-        ...process.env,
-        PORT: '0',
-        OSC_HOST: '127.0.0.1',
-        OSC_PORT: String(udp.address().port),
-      },
-    }
-  )
-  t.after(() => relay.kill())
-  const [line] = await once(relay.stdout, 'data')
-  const url = `http://127.0.0.1:${/listening on :(\d+)/.exec(String(line))[1]}/hr`
+test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
+  // Stands in for the PC relay, which has its own tests
+  const received = []
+  const relay = createServer((req, res) => {
+    let body = ''
+    req.on('data', (chunk) => (body += chunk))
+    req.on('end', () => {
+      if (req.url === '/hr') received.push(JSON.parse(body).hr)
+      res.statusCode = ['/hr', '/health'].includes(req.url) ? 200 : 404
+      res.end('{}')
+    })
+  })
+  relay.listen(0, '127.0.0.1')
+  await once(relay, 'listening')
+  t.after(() => relay.close())
+  const url = `http://127.0.0.1:${relay.address().port}/hr`
 
   phone = new Worker(new URL('side-worker.mjs', import.meta.url), {
     workerData: { url },
@@ -156,13 +148,13 @@ test('heart rate reaches OSC', { timeout: 10_000 }, async (t) => {
   sim.tick()
   await settle()
   assert.deepEqual(sim.notices, ['sending', 'no reply from phone'])
-  assert.deepEqual(packets, [])
+  assert.deepEqual(received, [])
   sim.dropShake = false
   sim.tick()
   sim.tick()
   sim.tick()
   await notice('sent OK')
-  assert.ok(packets.length > 0 && packets.every((hr) => hr === 88))
+  assert.ok(received.length > 0 && received.every((hr) => hr === 88))
   assert.ok(diag[0].includes('POST') || diag[0].includes('received hr=88'))
 
   sim.hr = 255
@@ -173,7 +165,7 @@ test('heart rate reaches OSC', { timeout: 10_000 }, async (t) => {
   sim.hr = 90
   sim.tick()
   await notice('phone NG: HTTP 404')
-  assert.ok(!packets.includes(90))
+  assert.ok(!received.includes(90))
 
   // When the PC is unreachable, the reason carries the elapsed seconds
   phone.postMessage(['url', 'http://127.0.0.1:1/hr'])
@@ -191,7 +183,9 @@ test('heart rate reaches OSC', { timeout: 10_000 }, async (t) => {
   assert.match(sim.notices.at(-1), /^receive error:/)
   sim.hr = 70
   sim.tick()
-  await until(() => packets.includes(70) && sim.store.status.step === 'replied')
+  await until(
+    () => received.includes(70) && sim.store.status.step === 'replied'
+  )
 
   // state shown at the top of the settings page
   assert.equal(state.hr, 70)

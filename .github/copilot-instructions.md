@@ -4,7 +4,6 @@ Project overview, commands and constraints are in [`AGENTS.md`](../AGENTS.md). W
 
 ## Review priorities
 
-- **Relay parity**: flag a behavior change in `relay/relay.js` or the C# relay that is not mirrored in the other.
 - **App Service limits**: flag new reliance on timers or on non-`get*` APIs of `@zos/app` in `app/app-service/`.
 - **Dependencies**: flag any change that moves `@zeppos/zml` off `0.0.43`.
 - **Measurement**: the watch must only read the latest automatic measurement; flag anything that starts continuous measurement (e.g. `onCurrentChange`).

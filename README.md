@@ -74,8 +74,6 @@ dotnet publish relay/ZeppHeartRateOsc.Relay -c Release -r linux-x64 -o publish
 ./publish/ZeppHeartRateOsc.Relay
 ```
 
-A dependency-free Node.js version with the same behavior is also available: `node relay/relay.js`.
-
 ### 2. Allow the relay through the firewall
 
 Open `http://<PC IP address>:8787/health` from another device on the LAN, such as the phone's browser. It must show `{"ok":true,...}`. Opening it on the PC itself does not prove that the LAN can reach it.
