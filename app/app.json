@@ -5,8 +5,8 @@
     "appName": "HR OSC",
     "appType": "app",
     "version": {
-      "code": 9,
-      "name": "0.1.7"
+      "code": 1,
+      "name": "0.0.0"
     },
     "icon": "icon.png",
     "vender": "local",

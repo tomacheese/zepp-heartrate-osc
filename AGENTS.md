@@ -50,4 +50,4 @@ C# relay (run at the repository root, .NET 10 SDK):
 
 - The default branch is `master`; PRs are squash merged.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/). The Release workflow derives the version and changelog from the commit types.
-- Every push to `master` is tagged and released automatically. The relay version is injected at build time; bump `app.version` in `app/app.json` by hand.
+- Every push to `master` is tagged and released automatically. The repository keeps the placeholder version `0.0.0`: the relay version is injected from the tag at release time, and `app/scripts/zeus.mjs` (used by `pnpm run build` and `pnpm run preview`) applies the latest tag to `app.json` for the duration of the build. Do not bump versions by hand.

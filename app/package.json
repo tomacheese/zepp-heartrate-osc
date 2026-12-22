@@ -1,6 +1,6 @@
 {
   "name": "zepp-heartrate-osc-app",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
   "description": "Zepp OS mini program that sends the latest heart rate to a PC relay every minute",
   "license": "MIT",
@@ -16,7 +16,8 @@
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "scripts": {
-    "build": "zeus build --build-in-tmp false",
+    "build": "node scripts/zeus.mjs build --build-in-tmp false",
+    "preview": "node scripts/zeus.mjs preview",
     "test": "node --test shared/hr.test.js test/page.test.mjs test/setting.test.mjs test/sim.test.mjs ../relay/relay.test.js",
     "lint": "pnpm run lint:prettier && pnpm run lint:eslint",
     "lint:prettier": "prettier --check . ../relay/*.js",

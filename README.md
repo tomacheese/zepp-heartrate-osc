@@ -105,7 +105,7 @@ If it does not open on Windows:
 cd app
 pnpm install
 pnpm exec zeus login
-pnpm exec zeus preview
+pnpm run preview
 ```
 
 Choose your watch. A QR code appears in the terminal. Enable developer mode in the Zepp app (Profile → Settings → About → tap the Zepp icon 7 times), then open the connected device, choose developer mode at the bottom, and scan the QR code. The menu names may differ between versions of the Zepp app.
@@ -124,6 +124,10 @@ The settings page of the mini program is in Japanese.
 Open "HR OSC" on the watch and press **Start**. Allow the background service when asked. You can close the screen afterwards, and the relay prints a line such as `hr=72 ts=...` every minute.
 
 Press **Stop** to end it. Without pressing Stop, the background service starts again after a reboot of the watch. After reinstalling the mini program, press Stop and then Start.
+
+## Versions
+
+Releases are tagged automatically. The repository holds the placeholder version `0.0.0`: the relay gets the tag's version when the release is built, and `pnpm run preview` and `pnpm run build` take it from the latest tag of your checkout (`app.json` is restored afterwards). Run them in a git clone that has the tags; a downloaded ZIP of the sources builds as `0.0.0`.
 
 ## Troubleshooting
 
