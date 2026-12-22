@@ -13,6 +13,7 @@ import {
   STARTED_KEY,
   STATUS_KEY,
   STATUS_MAX_AGE_MS,
+  STOP_PRESSED_KEY,
   WANTED_KEY,
 } from '../shared/hr'
 import { VERSION } from '../shared/version'
@@ -147,6 +148,7 @@ Page({
     this.stopPressedAt = this.time.getTime()
     this.note = ''
     save(STARTED_KEY, 0)
+    save(STOP_PRESSED_KEY, this.stopPressedAt)
     stop({ file: SERVICE_FILE, complete_func: () => this.refresh() })
   },
   // What is wrong, if anything, in the order the user can act on it

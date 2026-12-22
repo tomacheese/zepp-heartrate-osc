@@ -32,7 +32,7 @@ AppSideService(
           ended: { run: data.run, byStop: data.reason === 'by Stop' },
         })
         return this.record(
-          `watch service destroyed ${data.reason} (run of ${new Date(data.run).toTimeString().slice(0, 8)})`,
+          `watch service destroyed ${data.reason} (run of ${new Date(data.run).toTimeString().slice(0, 8)}, ${data.press})`,
           EVENTS_KEY
         )
       }

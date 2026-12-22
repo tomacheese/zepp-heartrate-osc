@@ -103,6 +103,7 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   assert.equal(sim.starts, 3)
 
   page.stopService()
+  assert.equal(sim.store.stopPressed, sim.now.getTime())
   save(status)
   sim.now = new Date(now + 500)
   page.refresh()

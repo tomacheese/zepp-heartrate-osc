@@ -244,7 +244,15 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   // A stop is recorded on the phone, and the next start reports how the previous run ended
   service.onDestroy()
   service.onDestroy() // the same run ending twice is recorded once
-  await until(() => diag.some((d) => d.includes('watch service destroyed')))
+  // Without a Stop press the end is not put down to Stop
+  await until(() =>
+    diag.some((d) =>
+      / watch service destroyed by the watch \(run of [\d:]{8}, no Stop press found\)$/m.test(
+        d
+      )
+    )
+  )
+  assert.equal(state.ended.byStop, false)
   assert.equal(sim.store.status.destroyed, true)
   await until(() => state.ended?.run === state.run)
   // Records that an earlier run could not deliver are sent by the next one
@@ -256,6 +264,17 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
       (d) =>
         d.includes('watch restarted: last') &&
         d.includes('step=replied onDestroy')
+    )
+  )
+
+  // An end right after a Stop press is put down to Stop
+  sim.store.stopPressed = Date.now()
+  service.onDestroy()
+  await until(() =>
+    diag.some((d) =>
+      / destroyed by Stop \(run of [\d:]{8}, last Stop press [\d:]{8}\)$/m.test(
+        d
+      )
     )
   )
 })

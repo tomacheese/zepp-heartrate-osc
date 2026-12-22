@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describeLastRun, isValidHr, readSensor } from './hr.js'
+import {
+  describeLastRun,
+  describeStopPress,
+  isValidHr,
+  readSensor,
+} from './hr.js'
 
 test('isValidHr', () => {
   for (const hr of [1, 72, 254]) assert.equal(isValidHr(hr), true, String(hr))
@@ -43,4 +48,10 @@ test('readSensor drops readings that are not current', () => {
   assert.equal(readSensor(heart(70), { getStatus: () => 0 }, null, 0).hr, null)
   assert.equal(readSensor(heart(0), worn, null, 0).hr, null)
   assert.equal(readSensor(heart(70), undefined, null, 0).hr, 70)
+})
+
+test('describeStopPress', () => {
+  const at = new Date(2026, 0, 1, 4, 22, 3).getTime()
+  assert.equal(describeStopPress(at), 'last Stop press 04:22:03')
+  assert.equal(describeStopPress(undefined), 'no Stop press found')
 })

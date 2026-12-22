@@ -7,11 +7,12 @@ import { log } from '@zos/utils'
 import {
   DEBUG_KEY,
   describeLastRun,
+  describeStopPress,
   readSensor,
   STATUS_KEY,
+  STOP_PRESSED_KEY,
   todayShape,
   UNSENT_KEY,
-  WANTED_KEY,
 } from '../shared/hr'
 import { VERSION } from '../shared/version'
 
@@ -76,7 +77,9 @@ AppService({
     this.zml.onCreate()
     // Debug records that the phone has not confirmed yet, saved so that a later run can still deliver them
     this.unsent = load(UNSENT_KEY) || []
-    this.keep(`service started v${VERSION} by ${this.by}, listed ${listed()}`)
+    this.keep(
+      `service started v${VERSION} by ${this.by}, ${describeStopPress(load(STOP_PRESSED_KEY))}, listed ${listed()}`
+    )
     // An exception while receiving must not take the whole service down
     const transport = this.zml.messaging.transport
     const receive = transport.onFragmentData.bind(transport)
@@ -203,13 +206,18 @@ AppService({
     )
     if (!this.zml) return
     // Sent without debug mode too: the settings page tells a stop from lost contact by it
+    const pressedAt = load(STOP_PRESSED_KEY)
     try {
       // The connection closes right after this, so send directly instead of call(), which waits for a shake (type 3 = one-way)
       this.zml.messaging.transport.sendJson({
         json: {
           method: 'STOPPED',
-          // The page clears this before it stops the service
-          reason: load(WANTED_KEY) ? 'by the watch' : 'by Stop',
+          // The Stop button saves the time right before it stops the service
+          reason:
+            this.time.getTime() - pressedAt < 10_000
+              ? 'by Stop'
+              : 'by the watch',
+          press: describeStopPress(pressedAt),
           run: this.startedAt,
         },
         type: 3,

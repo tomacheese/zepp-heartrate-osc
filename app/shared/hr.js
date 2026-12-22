@@ -1,6 +1,7 @@
 export const SERVICE_FILE = 'app-service/hr'
 export const STATUS_KEY = 'status'
 export const STARTED_KEY = 'started' // when the page last called start()
+export const STOP_PRESSED_KEY = 'stopPressed' // written by the Stop button only
 export const WANTED_KEY = 'wanted' // true from Start until Stop
 export const UNSENT_KEY = 'unsent' // the service's undelivered debug records
 export const DEBUG_KEY = 'debug' // the watch's copy of the phone's debug switch
@@ -16,6 +17,13 @@ export const clock = (at) => new Date(at).toTimeString().slice(0, 5)
 export function describeLastRun(s) {
   if (!s || !s.at) return ''
   return `last ${clock(s.at)} step=${s.step} ${s.destroyed ? 'onDestroy' : 'no onDestroy'}`
+}
+
+// For the debug records. An absent time may also mean that it could not be read
+export function describeStopPress(at) {
+  return at
+    ? `last Stop press ${new Date(at).toTimeString().slice(0, 8)}`
+    : 'no Stop press found'
 }
 
 // 0 means not measured, 255 means the measurement failed
