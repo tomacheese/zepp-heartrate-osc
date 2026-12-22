@@ -4,7 +4,7 @@ export const WANTED_KEY = 'wanted' // true from Start until Stop
 export const UNSENT_KEY = 'unsent' // the service's undelivered debug records
 export const DEBUG_KEY = 'debug' // the watch's copy of the phone's debug switch
 
-// getLast() has no timestamp, so a value that stays the same this long is taken as no longer measured
+// getLast() has no timestamp, so this long without a new measurement is taken as no longer measuring
 export const MAX_UNCHANGED_MINUTES = 10
 // The service saves every minute; an older status is out of date
 export const STATUS_MAX_AGE_MS = 3 * 60_000
@@ -31,12 +31,29 @@ function isWorn(wear) {
   }
 }
 
-// `seen` remembers since when getLast() has returned the same value. `hr` is null without a current reading
+// Position of the newest measurement in getToday(), which moves on even when the value repeats; -1 if unknown.
+// It lags the clock, so it is not a time of measurement
+function newestIndex(heartRate) {
+  try {
+    const today = heartRate.getToday()
+    let i = today.length - 1
+    // eslint-disable-next-line unicorn/no-computed-property-existence-check -- looks for a non-zero value
+    while (i >= 0 && !today[i]) i--
+    return i
+  } catch {
+    return -1
+  }
+}
+
+// `seen` remembers since when there has been no new measurement. `hr` is null without a current reading
 export function readSensor(heartRate, wear, seen, now) {
   const last = heartRate.getLast()
   const worn = isWorn(wear)
+  const index = newestIndex(heartRate)
   const next =
-    !isValidHr(last) || seen?.hr === last ? seen : { hr: last, since: now }
+    !isValidHr(last) || (seen?.hr === last && seen.index === index)
+      ? seen
+      : { hr: last, index, since: now }
   const age = next ? Math.floor((now - next.since) / 60_000) : 0
   let reason = 'send'
   if (!worn) reason = 'skip: not worn'

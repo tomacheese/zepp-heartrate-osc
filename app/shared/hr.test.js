@@ -31,6 +31,14 @@ test('readSensor drops readings that are not current', () => {
   assert.equal(readSensor(heart(70), worn, first.seen, 10 * minute).hr, 70)
   assert.equal(readSensor(heart(70), worn, first.seen, 11 * minute).hr, null)
   assert.equal(readSensor(heart(71), worn, first.seen, 11 * minute).hr, 71)
+  // a new measurement with the same value is current
+  const measured = (today) => ({ getLast: () => 70, getToday: () => today })
+  const old = readSensor(measured([70]), worn, null, 0)
+  assert.equal(readSensor(measured([70]), worn, old.seen, 11 * minute).hr, null)
+  assert.equal(
+    readSensor(measured([70, 70]), worn, old.seen, 11 * minute).hr,
+    70
+  )
   // not worn, not measured, or no wear sensor
   assert.equal(readSensor(heart(70), { getStatus: () => 0 }, null, 0).hr, null)
   assert.equal(readSensor(heart(0), worn, null, 0).hr, null)

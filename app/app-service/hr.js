@@ -99,7 +99,7 @@ AppService({
     } catch (error) {
       logger.log(`wear sensor unavailable: ${error}`)
     }
-    const run = () => {
+    const run = (trigger) => {
       const reading = readSensor(
         heartRate,
         wear,
@@ -112,7 +112,7 @@ AppService({
       this.hr = reading.hr
       if (this.recording) {
         this.keep(
-          `last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}, pending=${this.pending} shake=${transport.shakeStatus} listed ${listed()}`
+          `${trigger}: last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}, pending=${this.pending} shake=${transport.shakeStatus} listed ${listed()}`
         )
       }
       const silent = this.pending >= 2
@@ -154,9 +154,9 @@ AppService({
       }
     }
     // Whatever is thrown, run again next minute
-    const tick = () => {
+    const tick = (trigger) => {
       try {
-        run()
+        run(trigger)
       } catch (error) {
         this.report(
           { step: 'tick', error: errorText(error) },
@@ -164,8 +164,15 @@ AppService({
         )
       }
     }
-    this.time.onPerMinute(tick)
-    tick()
+    this.time.onPerMinute(() => tick('minute'))
+    // A new measurement arrives a little after the minute starts: send it at once rather than a minute late.
+    // This only listens; unlike onCurrentChange it is not documented to start a measurement
+    try {
+      heartRate.onLastChange(() => tick('changed'))
+    } catch (error) {
+      this.keep(`onLastChange unavailable: ${errorText(error)}`)
+    }
+    tick('start')
   },
   onResult(data) {
     if (!data || data.method !== 'HR_RESULT') return

@@ -85,6 +85,7 @@ Page({
     const version = getPackageInfo()?.version?.name
     this.version = version ? `  v${version}` : ''
     this.note = ''
+    this.startError = ''
     this.startedAt = 0
     this.stopPressedAt = 0
     // No connection to the phone from here: it can cut off the one the service sends through
@@ -107,19 +108,29 @@ Page({
     const run = () => {
       save(WANTED_KEY, true)
       this.stopPressedAt = 0
-      // Starting a service that is alive restarts it, so leave it alone
-      if (this.isAlive(load(STATUS_KEY) || {}) || isRunning())
-        return this.refresh()
+      // Leave a service alone while it reports
+      if (this.isAlive(load(STATUS_KEY) || {})) return this.refresh()
       this.note = load(DEBUG_KEY) ? describeLastRun(load(STATUS_KEY)) : ''
+      this.startError = ''
       this.startedAt = this.time.getTime()
-      const code = start({
-        file: SERVICE_FILE,
-        complete_func: ({ result }) => {
-          if (!result) hmUI.showToast({ text: 'start failed' })
-          this.refresh()
-        },
-      })
-      if (code !== 0) hmUI.showToast({ text: `start error ${code}` })
+      const launch = () => {
+        const code = start({
+          file: SERVICE_FILE,
+          complete_func: ({ result }) => {
+            if (!result) this.startError = 'start failed'
+            hmUI.showToast({
+              text: result ? 'Service started' : this.startError,
+            })
+            this.refresh()
+          },
+        })
+        if (code === 0) return
+        this.startError = `start error ${code}`
+        hmUI.showToast({ text: this.startError })
+      }
+      // A listed service that reports nothing may be stuck: stop it, so that start() runs it afresh
+      if (isRunning()) stop({ file: SERVICE_FILE, complete_func: launch })
+      else launch()
     }
     if (granted()) return run()
     requestPermission({
@@ -161,6 +172,7 @@ Page({
     const hr = stale ? null : reading.hr
     this.hrText.setProperty(hmUI.prop.TEXT, `HR ${hr ?? '--'}`)
     const lines = [this.state(s, hr !== null)]
+    if (this.startError) lines.push(this.startError)
     if (s.sentAt) lines.push(`Last sent ${clock(s.sentAt)}`)
     if (load(DEBUG_KEY)) {
       lines.push(

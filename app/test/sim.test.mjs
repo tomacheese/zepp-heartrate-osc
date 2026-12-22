@@ -17,7 +17,8 @@ const sim = (globalThis.sim = {
 
 const stubs = {
   '@zos/sensor': `
-    export class HeartRate { getLast() {
+    export class HeartRate { onLastChange(f) { globalThis.sim.changed = f }
+    getLast() {
       if (globalThis.sim.sensorError) throw new Error('sensor error')
       return globalThis.sim.hr
     }
@@ -190,6 +191,11 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
     await until(() => state.measuring === true && service.pending === 0)
   }
   assert.ok(sim.notices.includes('no valid HR'))
+
+  // A new measurement is sent without waiting for the next minute
+  sim.hr = 95
+  sim.changed()
+  await until(() => received.includes(95) && service.pending === 0)
 
   phone.postMessage(['url', url + '-wrong'])
   sim.hr = 90

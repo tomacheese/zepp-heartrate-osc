@@ -20,7 +20,7 @@ register({
   '@zos/app-service': `
     export const getAllAppServices = () => globalThis.sim.services
     export const start = ({ file }) => { globalThis.sim.starts++; globalThis.sim.services = [file]; return 0 }
-    export const stop = () => { globalThis.sim.services = [] }`,
+    export const stop = ({ complete_func }) => { globalThis.sim.services = []; complete_func?.({ result: true }) }`,
   '@zos/app':
     "export const getPackageInfo = () => ({ version: { name: '1.2.3' } })\nexport const queryPermission = () => [2]\nexport const requestPermission = () => {}",
   '@zos/storage': `
@@ -85,11 +85,16 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   open()
   assert.equal(sim.starts, 2) // restarted on opening
 
+  // A listed service that reports nothing does not block Start
+  sim.services = ['app-service/hr']
+  page.startService()
+  assert.equal(sim.starts, 3)
+
   page.stopService()
   save(status)
   sim.now = new Date(now + 500)
   page.refresh()
   assert.equal(screen(), 'Stopped')
   open()
-  assert.equal(sim.starts, 2) // no restart after Stop
+  assert.equal(sim.starts, 3) // no restart after Stop
 })

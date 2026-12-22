@@ -50,7 +50,7 @@ The unverified devices are included because the [official device list](https://d
 
 ## Known limitations
 
-- The sensor gives no time of measurement. A removed watch is detected from its wear status; otherwise a value counts as stale only after it has stayed the same for 10 minutes. The relay sends `0` 150 seconds after the last value. This has not been verified on real hardware.
+- The sensor gives no time of measurement. A removed watch is detected from its wear status; otherwise a value counts as stale only after 10 minutes without a new measurement. The relay sends `0` 150 seconds after the last value. This has not been verified on real hardware.
 - The relay speaks plain HTTP without authentication and is meant for use inside your LAN only. Anyone on the LAN can send values to it. Do not expose it to the internet.
 
 ## Setup
@@ -119,11 +119,11 @@ Choose your watch. A QR code appears in the terminal. Enable developer mode in t
 
 Open "HR OSC" on the watch and press **Start**. Allow the background service when asked. You can close the screen afterwards. While the watch is measuring, the relay prints a line such as `hr=72 ts=...` every minute.
 
-Press **Stop** to end it. Without pressing Stop, the background service starts again after a reboot of the watch. After reinstalling the mini program, press Stop and then Start.
+Press **Stop** to end it. Nothing starts it at installation or at boot: after Start, opening the screen starts it again if it has not reported for 3 minutes. After reinstalling the mini program, press Stop and then Start.
 
 ## When there is no current reading
 
-Nothing is sent when the watch is not worn, or when the heart rate has not changed for 10 minutes (set automatic monitoring to 1 minute). The watch still reports to the phone every minute, and the background service keeps running. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. Both connections are retried every minute.
+Nothing is sent when the watch is not worn, or when there has been no new measurement for 10 minutes (set automatic monitoring to 1 minute). The watch still reports to the phone every minute, and the background service keeps running. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. Both connections are retried every minute.
 
 ## Status and troubleshooting
 
