@@ -1,4 +1,3 @@
-import { appPlugin } from '@zeppos/zml/3.0/module/messaging/plugin/app'
 import * as hmUI from '@zos/ui'
 import { start, stop, getAllAppServices } from '@zos/app-service'
 import { getPackageInfo, queryPermission, requestPermission } from '@zos/app'
@@ -88,72 +87,29 @@ Page({
     this.note = ''
     this.startedAt = 0
     this.stopPressedAt = 0
-    // What the phone last heard from the service: undefined until asked, null without an answer
-    this.phone = undefined
-    this.asking = false
-    this.checkRestart = true
-    this.ticks = 0
-    // The service's saved status is not used to judge its state: it cannot save while the screen is on
-    this.zml = { ...appPlugin(), globalData: {}, onCall: () => {} }
-    this.zml.onCreate()
-    // Never closed with zml.onDestroy(): the close message could end the service's connection too
-    this.ask()
+    // No connection to the phone from here: it can cut off the one the service sends through
     this.refresh()
-    this.timer = setInterval(() => {
-      if (++this.ticks % 5 === 0) this.ask()
-      this.refresh()
-    }, 1000)
+    this.timer = setInterval(() => this.refresh(), 1000)
+    // Restart on opening the page if Start was pressed and the service is no longer running
+    if (load(WANTED_KEY) && granted()) this.startService()
   },
   onDestroy() {
     clearInterval(this.timer)
   },
-  ask() {
-    if (this.asking) return
-    this.asking = true
-    const answered = (phone) => {
-      const now = this.time.getTime()
-      const at = (ago) => (ago === null ? 0 : now - ago)
-      this.asking = false
-      // Anything but an answer with these fields says nothing about the service
-      this.phone =
-        phone?.heard === undefined
-          ? null
-          : {
-              ...phone,
-              heardAt: at(phone.heard),
-              sentAt: at(phone.sent),
-            }
-      // Once per opening: restart if Start was pressed and the service is no longer running
-      if (this.checkRestart && load(WANTED_KEY) && granted()) {
-        this.startService()
-      }
-      this.checkRestart = false
-      this.refresh()
-    }
-    this.zml.messaging
-      .request({ method: 'STATE' }, { timeout: 8000 })
-      .then(answered)
-      .catch(() => answered(null))
-  },
   isRecent(at) {
     return this.time.getTime() - at <= STATUS_MAX_AGE_MS
   },
-  // The phone heard from the service recently, and no end or Stop came after that
-  isAlive() {
-    const p = this.phone
-    return (
-      !!p &&
-      !p.stopped &&
-      this.isRecent(p.heardAt) &&
-      p.heardAt > this.stopPressedAt
-    )
+  // The service saved a status recently, and no end or Stop came after that
+  isAlive(s) {
+    return !s.destroyed && this.isRecent(s.at || 0) && s.at > this.stopPressedAt
   },
   startService() {
     const run = () => {
       save(WANTED_KEY, true)
       this.stopPressedAt = 0
       // Starting a service that is alive restarts it, so leave it alone
-      if (this.isAlive() || isRunning()) return this.refresh()
+      if (this.isAlive(load(STATUS_KEY) || {}) || isRunning())
+        return this.refresh()
       this.note = load(DEBUG_KEY) ? describeLastRun(load(STATUS_KEY)) : ''
       this.startedAt = this.time.getTime()
       const code = start({
@@ -182,36 +138,31 @@ Page({
     stop({ file: SERVICE_FILE, complete_func: () => this.refresh() })
   },
   // What is wrong, if anything, in the order the user can act on it
-  state(measuring) {
-    const p = this.phone
-    if (p === undefined) return 'Checking'
-    if (p === null) return 'Phone not connected'
-    if (this.isAlive()) {
-      if (p.error) return 'PC not reachable'
-      if (!measuring || !p.measuring) return 'Not measuring'
-      return p.sentAt && this.isRecent(p.sentAt) ? 'Sending' : 'Connecting'
+  state(s, measuring) {
+    if (this.isAlive(s)) {
+      if (s.link === 'phone') return 'Phone not connected'
+      if (s.link === 'pc') return 'PC not reachable'
+      if (!measuring) return 'Not measuring'
+      return s.link === 'ok' ? 'Sending' : 'Connecting'
     }
     if (this.isRecent(this.startedAt)) return 'Connecting'
-    // Say Stopped only on evidence: silence alone does not tell whether the service runs
+    // Say Stopped only on evidence: the service cannot save while the screen is on
     if (this.stopPressedAt) return 'Stopped'
-    if (p.stopped) {
-      return load(WANTED_KEY) ? 'Stopped by the watch. Press Start' : 'Stopped'
-    }
-    if (p.heard === null && !load(WANTED_KEY)) return 'Stopped'
+    if (!load(WANTED_KEY) && (!s.at || s.destroyed)) return 'Stopped'
     return 'No report from the watch'
   },
   refresh() {
+    const s = load(STATUS_KEY) || {}
     const now = this.time.getTime()
     const reading = readSensor(this.heartRate, this.wear, null, now)
     this.clockText.setProperty(hmUI.prop.TEXT, clock(now) + this.version)
     // Only the service knows that a value has not changed for too long
-    const stale = this.isAlive() && !this.phone.measuring
+    const stale = this.isAlive(s) && s.hr === null
     const hr = stale ? null : reading.hr
     this.hrText.setProperty(hmUI.prop.TEXT, `HR ${hr ?? '--'}`)
-    const lines = [this.state(hr !== null)]
-    if (this.phone?.sentAt) lines.push(`Last sent ${clock(this.phone.sentAt)}`)
+    const lines = [this.state(s, hr !== null)]
+    if (s.sentAt) lines.push(`Last sent ${clock(s.sentAt)}`)
     if (load(DEBUG_KEY)) {
-      const s = load(STATUS_KEY) || {}
       lines.push(
         `last=${reading.last} worn=${reading.worn}`,
         `${s.at ? clock(s.at) : '--:--'} ${s.step || '-'}`,

@@ -1,6 +1,7 @@
 export const SERVICE_FILE = 'app-service/hr'
 export const STATUS_KEY = 'status'
 export const WANTED_KEY = 'wanted' // true from Start until Stop
+export const UNSENT_KEY = 'unsent' // the service's undelivered debug records
 export const DEBUG_KEY = 'debug' // the watch's copy of the phone's debug switch
 
 // getLast() has no timestamp, so a value that stays the same this long is taken as no longer measured

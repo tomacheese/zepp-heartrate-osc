@@ -11,14 +11,8 @@ const sim = (globalThis.sim = {
   hr: 67,
   worn: 1,
   now: new Date(),
-  phone: null,
 })
 register({
-  '@zeppos/zml/3.0/module/messaging/plugin/app': `
-    export const appPlugin = () => ({ onCreate() { this.messaging = { request: async () => {
-      if (!globalThis.sim.phone) throw new Error('timeout')
-      return globalThis.sim.phone
-    } } } })`,
   '@zos/ui': `
     export const widget = {}, align = {}, text_style = {}, prop = { TEXT: 'text' }
     export const createWidget = () => ({ setProperty: (_, v) => globalThis.sim.texts.push(v) })
@@ -42,82 +36,60 @@ register({
     'export const getDeviceInfo = () => ({ width: 390, height: 450 })',
 })
 
-const heard = {
-  heard: 1000,
-  sent: 1000,
-  stopped: false,
-  measuring: true,
-  error: '',
-}
-
-test('page shows what the phone heard from the service', async (t) => {
+test('page shows what the service saved, and unknown when it saved nothing', async (t) => {
   let page
   globalThis.Page = (o) => (page = o)
   await import('../page/index.js')
-  const settle = () => new Promise((r) => setImmediate(r))
-  const open = async () => {
+  const open = () => {
     if (page.timer) page.onDestroy()
     page.build()
-    await settle()
-  }
-  const ask = async (phone) => {
-    sim.phone = phone
-    page.ask()
-    await settle()
   }
   t.after(() => page.onDestroy())
   const screen = () => sim.texts.at(-1).split('\n', 1)[0]
   sim.now = new Date(2026, 0, 1, 21, 50)
+  const now = sim.now.getTime()
+  const status = { at: now, link: 'ok', hr: 67, sentAt: now - 60_000 }
+  const save = (s) => {
+    sim.store.status = s
+    page.refresh()
+  }
 
-  await open()
-  assert.equal(screen(), 'Phone not connected')
-  assert.equal(sim.starts, 0) // Start has not been pressed
-  await ask({ ...heard, heard: null, sent: null })
+  open()
   assert.equal(screen(), 'Stopped')
+  assert.equal(sim.starts, 0) // Start has not been pressed
   page.startService()
   page.refresh()
   assert.equal(sim.starts, 1)
   assert.equal(screen(), 'Connecting')
 
-  // The phone is the source: the watch's saved status and service list are not needed
-  sim.services = []
-  sim.store.status = { at: 0, destroyed: true }
-  await ask(heard)
+  sim.services = [] // a service that saves is alive even if it is not listed
+  save(status)
   assert.equal(sim.texts.at(-1), 'Sending\nLast sent 21:49')
   assert.equal(sim.texts.at(-2), 'HR 67')
-  await open() // reopening does not restart a service the phone still hears from
+  open()
   page.startService()
   assert.equal(sim.starts, 1)
 
-  await ask({ ...heard, error: 'HTTP 404' })
+  save({ ...status, link: 'pc' })
   assert.equal(screen(), 'PC not reachable')
-  await ask({ ...heard, measuring: false })
+  save({ ...status, link: 'phone' })
+  assert.equal(screen(), 'Phone not connected')
+  save({ ...status, hr: null })
   assert.equal(screen(), 'Not measuring')
   assert.equal(sim.texts.at(-2), 'HR --')
-  sim.worn = 0
-  await ask(heard)
-  assert.equal(screen(), 'Not measuring')
-  sim.worn = 1
 
-  // Silent for too long: not known to be stopped
+  // Nothing saved for too long: not known to be stopped
   page.startedAt = 0
-  await ask({ ...heard, heard: 10 * 60_000 })
+  save({ ...status, at: now - 10 * 60_000 })
   assert.equal(screen(), 'No report from the watch')
-  await ask({ ...heard, stopped: true })
-  assert.equal(screen(), 'Stopped by the watch. Press Start')
-  await ask('unknown method')
-  assert.equal(screen(), 'Phone not connected')
-  await ask({ ...heard, heard: 10 * 60_000 })
-  await open()
+  open()
   assert.equal(sim.starts, 2) // restarted on opening
 
   page.stopService()
-  await ask(heard) // heard before Stop was pressed
-  sim.now = new Date(sim.now.getTime() + 500)
+  save(status)
+  sim.now = new Date(now + 500)
   page.refresh()
   assert.equal(screen(), 'Stopped')
-  await open()
+  open()
   assert.equal(sim.starts, 2) // no restart after Stop
-  await ask({ ...heard, stopped: true })
-  assert.equal(screen(), 'Stopped')
 })

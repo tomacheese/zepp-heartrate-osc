@@ -23,26 +23,11 @@ AppSideService(
       if (event && event.key === PING_KEY) this.ping()
       if (event && event.key === SEND_LOG_KEY) this.sendLog()
     },
-    // The page asks what the watch service last told the phone. Ages avoid comparing the two clocks
-    onRequest(data, res) {
-      if (!data || data.method !== 'STATE') return res('unknown method')
-      const s = JSON.parse(this.settings.getItem(STATE_KEY) || '{}')
-      const ago = (at) => (at ? Date.now() - at : null)
-      res(null, {
-        heard: ago(s.watchAt),
-        sent: ago(s.sentAt),
-        // Matched by run: an earlier run's end signal can arrive after the next run's first report
-        stopped: !!s.stoppedRun && s.stoppedRun === s.run,
-        measuring: !!s.measuring,
-        error: s.send?.error || '',
-      })
-    },
     onCall(data) {
       if (data && data.method === 'STOPPED') {
         // The same run can report its end twice
         if (data.run && data.run === this.lastStoppedRun) return
         this.lastStoppedRun = data.run
-        this.update({ stoppedRun: data.run })
         return this.record(
           `watch service destroyed ${data.reason} (run of ${new Date(data.run).toTimeString().slice(0, 8)})`,
           EVENTS_KEY
@@ -65,7 +50,6 @@ AppSideService(
       }
       this.update({
         watchAt: Date.now(),
-        run: data.run,
         measuring: !!hr,
         ...(hr && { hr, hrAt: Date.now() }),
       })
@@ -75,10 +59,7 @@ AppSideService(
         : this.send(this.healthUrl(), 'GET')
       request.then((error) => {
         this.record(`${hr ? 'POST' : 'CHECK'} ${error || 'OK'}`)
-        this.update({
-          send: { error, at: Date.now() },
-          ...(hr && !error && { sentAt: Date.now() }),
-        })
+        this.update({ send: { error, at: Date.now() } })
         this.call({
           method: 'HR_RESULT',
           ok: !error,

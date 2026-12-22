@@ -131,16 +131,15 @@ The watch screen shows the current heart rate and one of these states:
 
 | Watch screen               | Meaning and what to check                                                                                 |
 | -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `Checking`                 | Waiting for the phone to answer                                                                           |
 | `Sending`                  | Readings reach the PC                                                                                     |
 | `Connecting`               | Waiting for the first report or the first send                                                            |
 | `Not measuring`            | No recent measurement: wear the watch and check automatic monitoring                                      |
 | `Phone not connected`      | The Bluetooth connection, whether the Zepp app is running, and battery restrictions                       |
 | `PC not reachable`         | The URL, whether the relay is running, the firewall, and whether the phone and the PC are on the same LAN |
-| `No report from the watch` | Nothing has arrived for over 3 minutes, so it is unknown whether the service runs. Press Stop then Start  |
+| `No report from the watch` | Nothing was saved for over 3 minutes, so it is unknown whether the service runs. Check the relay          |
 | `Stopped`                  | Press Start. `Stopped by the watch` means the service ended without Stop                                  |
 
-The watch screen asks the phone what the background service last reported, so it shows this state and `Last sent` (the time of the last reading that reached the PC) whenever you open it. The top of the screen shows the time and the installed version.
+The top of the screen shows the time and the installed version. The state comes from what the background service last saved, which the watch allows only while the screen is off, so `No report from the watch` does not mean that it stopped.
 
 The settings page on the phone shows the last heart rate, when the watch was last heard from, and the result of the last send. It refreshes when something new arrives, so reopen it to see whether the watch has gone silent.
 

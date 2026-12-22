@@ -214,12 +214,6 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.equal(state.send.error, '')
   assert.equal(state.test.error, '')
 
-  // The page asks the phone for the same state
-  const page = await service.zml.messaging.request({ method: 'STATE' })
-  assert.equal(page.measuring, true)
-  assert.equal(page.stopped, false)
-  assert.ok(page.heard >= 0 && page.sent >= 0)
-
   // Debug mode, switched on from the phone, reaches the watch with the next reply
   assert.deepEqual(diag, [])
   phone.postMessage(['debug', 'on'])
@@ -237,10 +231,10 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   service.onDestroy() // the same run ending twice is recorded once
   await until(() => diag.some((d) => d.includes('watch service destroyed')))
   assert.equal(sim.store.status.destroyed, true)
-  await until(() => state.stoppedRun === state.run)
-  await new Promise((r) => setTimeout(r, 2)) // a new run has a new id
+  // Records that an earlier run could not deliver are sent by the next one
+  sim.store.unsent = [[Date.now() + 1, 'watch 00:00:00 kept line']]
   service.onInit()
-  await until(() => state.stoppedRun !== state.run)
+  await until(() => diag.some((d) => d.includes('watch 00:00:00 kept line')))
   await until(() =>
     diag.some(
       (d) =>

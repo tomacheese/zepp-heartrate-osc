@@ -10,6 +10,7 @@ import {
   readSensor,
   STATUS_KEY,
   todayShape,
+  UNSENT_KEY,
   WANTED_KEY,
 } from '../shared/hr'
 
@@ -47,6 +48,7 @@ AppService({
     const now = this.time.getTime()
     this.startedAt = now
     this.destroyed = false
+    this.sentAt = load(STATUS_KEY)?.sentAt
     this.hr = null
     this.link = 'wait' // wait, ok, phone (no reply), pc (the phone cannot reach it)
     this.debug = !!load(DEBUG_KEY)
@@ -68,8 +70,8 @@ AppService({
       onCall: (data) => this.onResult(data),
     }
     this.zml.onCreate()
-    // Debug records that the phone has not confirmed yet
-    this.unsent = []
+    // Debug records that the phone has not confirmed yet, saved so that a later run can still deliver them
+    this.unsent = load(UNSENT_KEY) || []
     this.keep(`service started, listed ${listed()}`)
     // An exception while receiving must not take the whole service down
     const transport = this.zml.messaging.transport
@@ -105,7 +107,7 @@ AppService({
       this.hr = reading.hr
       if (this.debug) {
         this.keep(
-          `last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}, listed ${listed()}`
+          `last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}, pending=${this.pending} shake=${transport.shakeStatus} listed ${listed()}`
         )
       }
       const silent = this.pending >= 2
@@ -114,9 +116,9 @@ AppService({
         this.link = 'phone'
         notice = 'no reply from phone'
         // ZML detects a failed handshake ("shake") with a timer. Timers may not run in an App Service, and a
-        // pending shake is never resent. An established one may also have been taken over by the page's
-        // connection. Either way, shake again (1 = not connected)
-        transport.shakeStatus = 1
+        // pending shake is never resent, so reset it here (2 = waiting for the reply, 1 = not connected).
+        // An established connection is left alone: a new shake that gets no answer would stop all sending
+        if (transport.shakeStatus === 2) transport.shakeStatus = 1
       } else if (this.measuring && !this.answered && this.debug) {
         notice = 'sending'
       }
@@ -136,7 +138,6 @@ AppService({
           .call({
             method: 'HR',
             hr: this.hr,
-            run: this.startedAt,
             prev: this.prev,
             logs: this.unsent,
           })
@@ -166,6 +167,8 @@ AppService({
     this.pending = 0
     this.answered = true
     this.unsent = []
+    save(UNSENT_KEY, this.unsent)
+    if (data.ok && this.hr) this.sentAt = this.time.getTime()
     this.prev = '' // the phone has received the previous state
     this.debug = !!data.debug
     save(DEBUG_KEY, this.debug)
@@ -184,22 +187,23 @@ AppService({
       this.debug ? 'service destroyed' : null
     )
     if (!this.zml) return
-    // Sent even without debug mode: the phone tells the page whether the service is running
-    try {
-      // The connection closes right after this, so send directly instead of call(), which waits for a shake (type 3 = one-way)
-      this.zml.messaging.transport.sendJson({
-        json: {
-          method: 'STOPPED',
-          // The page clears this before it stops the service
-          reason: load(WANTED_KEY) ? 'by the watch' : 'by Stop',
-          run: this.startedAt,
-        },
-        type: 3,
-        contentType: 2,
-        dataType: 0,
-      })
-    } catch (error) {
-      logger.log(`stop message failed: ${error}`)
+    if (this.debug) {
+      try {
+        // The connection closes right after this, so send directly instead of call(), which waits for a shake (type 3 = one-way)
+        this.zml.messaging.transport.sendJson({
+          json: {
+            method: 'STOPPED',
+            // The page clears this before it stops the service
+            reason: load(WANTED_KEY) ? 'by the watch' : 'by Stop',
+            run: this.startedAt,
+          },
+          type: 3,
+          contentType: 2,
+          dataType: 0,
+        })
+      } catch (error) {
+        logger.log(`stop message failed: ${error}`)
+      }
     }
     try {
       this.zml.onDestroy()
@@ -213,12 +217,14 @@ AppService({
     const clock = new Date(at).toTimeString().slice(0, 8)
     // Lines pile up while the phone does not answer, so keep only the last hour
     this.unsent = [...this.unsent, [at, `watch ${clock} ${line}`]].slice(-60)
+    save(UNSENT_KEY, this.unsent)
   },
   report({ step, ...fields }, notice) {
     if (step) this.step = step
     const status = {
       hr: this.hr,
       link: this.link,
+      sentAt: this.sentAt,
       ...fields,
       // The step is only kept for debugging
       ...(step && this.debug && { step }),
