@@ -37,8 +37,6 @@ const stubs = {
         globalThis.sim.store[k] = v
       }
     }`,
-  '@zos/app-service':
-    "export const getAllAppServices = () => ['app-service/hr']",
   '@zos/utils': 'export const log = { getLogger: () => ({ log() {} }) }',
   '@zos/notification':
     'export const notify = (n) => globalThis.sim.notices.push(n.content)',
@@ -255,10 +253,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.equal(state.ended.byStop, false)
   assert.equal(sim.store.status.destroyed, true)
   await until(() => state.ended?.run === state.run)
-  // Records that an earlier run could not deliver are sent by the next one
-  sim.store.unsent = [[Date.now() + 1, 'watch 00:00:00 kept line']]
   service.onInit()
-  await until(() => diag.some((d) => d.includes('watch 00:00:00 kept line')))
   await until(() =>
     diag.some(
       (d) =>

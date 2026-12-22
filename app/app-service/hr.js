@@ -1,6 +1,5 @@
 import { appPlugin } from '@zeppos/zml/3.0/module/messaging/plugin/app'
 import { notify } from '@zos/notification'
-import { getAllAppServices } from '@zos/app-service'
 import { HeartRate, Time, Wear } from '@zos/sensor'
 import { LocalStorage } from '@zos/storage'
 import { log } from '@zos/utils'
@@ -12,7 +11,6 @@ import {
   STATUS_KEY,
   STOP_PRESSED_KEY,
   todayShape,
-  UNSENT_KEY,
 } from '../shared/hr'
 import { VERSION } from '../shared/version'
 
@@ -31,15 +29,6 @@ const save = (key, value) => {
     new LocalStorage().setItem(key, value)
   } catch (error) {
     logger.log(`save failed: ${error}`)
-  }
-}
-
-// What getAllAppServices() says, for the debug records
-const listed = () => {
-  try {
-    return JSON.stringify(getAllAppServices())
-  } catch (error) {
-    return `error: ${error}`
   }
 }
 
@@ -75,10 +64,10 @@ AppService({
       onCall: (data) => this.onResult(data),
     }
     this.zml.onCreate()
-    // Debug records that the phone has not confirmed yet, saved so that a later run can still deliver them
-    this.unsent = load(UNSENT_KEY) || []
+    // Debug records that the phone has not confirmed yet. Not saved: keep the work of each minute small
+    this.unsent = []
     this.keep(
-      `service started v${VERSION} by ${this.by}, ${describeStopPress(load(STOP_PRESSED_KEY))}, listed ${listed()}`
+      `service started v${VERSION} by ${this.by}, ${describeStopPress(load(STOP_PRESSED_KEY))}`
     )
     // An exception while receiving must not take the whole service down
     const transport = this.zml.messaging.transport
@@ -114,7 +103,7 @@ AppService({
       this.hr = reading.hr
       if (this.recording) {
         this.keep(
-          `${trigger}: last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}, pending=${this.pending} shake=${transport.shakeStatus} listed ${listed()}`
+          `${trigger}: last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}, pending=${this.pending} shake=${transport.shakeStatus}`
         )
       }
       const silent = this.pending >= 2
@@ -184,7 +173,6 @@ AppService({
     this.pending = 0
     this.answered = true
     this.unsent = []
-    save(UNSENT_KEY, this.unsent)
     if (data.ok && this.hr) this.sentAt = this.time.getTime()
     this.prev = '' // the phone has received the previous state
     this.debug = !!data.debug
@@ -239,7 +227,6 @@ AppService({
     const clock = new Date(at).toTimeString().slice(0, 8)
     // Lines pile up while the phone does not answer, so keep only the last hour
     this.unsent = [...this.unsent, [at, `watch ${clock} ${line}`]].slice(-60)
-    save(UNSENT_KEY, this.unsent)
   },
   report({ step, ...fields }, notice) {
     if (step) this.step = step
