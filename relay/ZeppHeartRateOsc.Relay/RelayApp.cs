@@ -41,9 +41,9 @@ internal static class RelayApp
         app.Lifetime.ApplicationStopped.Register(udp.Dispose);
         Reading? last = null;
 
-        app.MapGet("/health", (HttpContext context) =>
+        app.MapGet("/health", (HttpContext context, long? run, long? missed) =>
         {
-            Log($"health check from {context.Connection.RemoteIpAddress}");
+            Log($"health check from {context.Connection.RemoteIpAddress}{Source(run, missed)}");
             return Results.Json(new { ok = true, last });
         });
 
@@ -57,6 +57,8 @@ internal static class RelayApp
 
             int hr;
             long? ts = null;
+            long? run = null;
+            long? missed = null;
             try
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(request.Body).ConfigureAwait(false);
@@ -71,10 +73,9 @@ internal static class RelayApp
                 }
 
                 hr = (int)root.GetProperty("hr").GetDouble();
-                if (root.TryGetProperty("ts", out JsonElement time) && time.ValueKind == JsonValueKind.Number && time.TryGetInt64(out var milliseconds))
-                {
-                    ts = milliseconds;
-                }
+                ts = Integer(root, "ts");
+                run = Integer(root, "run");
+                missed = Integer(root, "missed");
             }
             catch (JsonException)
             {
@@ -95,7 +96,7 @@ internal static class RelayApp
 
             idle.Change(timeout, Timeout.InfiniteTimeSpan);
             last = new Reading(hr, ts, DateTimeOffset.UtcNow);
-            Log($"hr={hr} ts={ts?.ToString() ?? "-"}");
+            Log($"hr={hr} ts={ts?.ToString() ?? "-"}{Source(run, missed)}");
             return Results.Json(new { ok = true });
         });
 
@@ -108,6 +109,27 @@ internal static class RelayApp
     /// <param name="message">Text to write.</param>
     public static void Log(string message) =>
         Console.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}");
+
+    /// <summary>Reads an optional integer property; anything else is ignored.</summary>
+    /// <param name="root">JSON object of the request.</param>
+    /// <param name="name">Property name.</param>
+    /// <returns>The value, or <see langword="null"/>.</returns>
+    private static long? Integer(JsonElement root, string name) =>
+        root.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number)
+            ? number
+            : null;
+
+    /// <summary>Describes which run of the watch service a request came from.</summary>
+    /// <param name="run">Start time of the run in Unix milliseconds.</param>
+    /// <param name="missed">Minutes without a message from that run before this one.</param>
+    /// <returns>Text to append to a log line; empty for what the request did not say.</returns>
+    private static string Source(long? run, long? missed)
+    {
+        var started = run is >= 0 and <= 253_402_300_799_999
+            ? $" run={DateTimeOffset.FromUnixTimeMilliseconds(run.Value).ToLocalTime():HH:mm:ss}"
+            : string.Empty;
+        return missed is null ? started : $"{started} missed={missed}";
+    }
 
     /// <summary>Saves the debug records of the mini program to a text file.</summary>
     /// <param name="request">Request with a JSON body of the form <c>{"log": "..."}</c>.</param>

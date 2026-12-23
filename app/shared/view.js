@@ -1,6 +1,13 @@
 // Messages for the settings page: URL problems, send errors and debug records
 import { DIAG_KEY, EVENTS_KEY } from './url.js'
 
+// Whole minutes in which nothing arrived from the same run of the watch service, before this message
+export function missedMinutes(state, run, now) {
+  return state.watchAt && state.run === run
+    ? Math.max(0, Math.round((now - state.watchAt) / 60_000) - 1)
+    : 0
+}
+
 export function urlProblem(url) {
   if (!url) return 'The URL is empty'
   if (/[^\x21-\x7E]/.test(url)) return 'Remove spaces and full-width characters'

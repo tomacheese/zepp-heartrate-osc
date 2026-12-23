@@ -9,7 +9,7 @@ import {
   STATE_KEY,
   URL_KEY,
 } from '../shared/url'
-import { exportText } from '../shared/view'
+import { exportText, missedMinutes } from '../shared/view'
 
 const errorText = (e) => String((e && e.message) || JSON.stringify(e))
 
@@ -53,6 +53,11 @@ AppSideService(
         this.lastLogAt = at
         this.record(line)
       }
+      // The relay logs these: the same run before and after a gap means the service did not end
+      const source = {
+        run: data.run,
+        missed: missedMinutes(this.state(), data.run, Date.now()),
+      }
       this.update({
         watchAt: Date.now(),
         run: data.run,
@@ -61,8 +66,11 @@ AppSideService(
       })
       // No retry on failure: the next minute sends a newer value. Without a reading, only check the PC
       const request = hr
-        ? this.send(this.url(), 'POST', { hr, ts: Date.now() })
-        : this.send(this.healthUrl(), 'GET')
+        ? this.send(this.url(), 'POST', { hr, ts: Date.now(), ...source })
+        : this.send(
+            `${this.healthUrl()}?run=${source.run}&missed=${source.missed}`,
+            'GET'
+          )
       request.then((error) => {
         this.record(`${hr ? 'POST' : 'CHECK'} ${error || 'OK'}`)
         this.update({ send: { error, at: Date.now() } })
@@ -99,9 +107,14 @@ AppSideService(
         (error) => this.update({ saved: { error, at: Date.now() } })
       )
     },
+    state() {
+      return JSON.parse(this.settings.getItem(STATE_KEY) || '{}')
+    },
     update(patch) {
-      const state = JSON.parse(this.settings.getItem(STATE_KEY) || '{}')
-      this.settings.setItem(STATE_KEY, JSON.stringify({ ...state, ...patch }))
+      this.settings.setItem(
+        STATE_KEY,
+        JSON.stringify({ ...this.state(), ...patch })
+      )
     },
     // Resolves to an empty string on success, or to the reason of the failure
     send(url, method, body) {

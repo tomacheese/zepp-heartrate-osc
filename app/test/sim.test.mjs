@@ -103,12 +103,17 @@ globalThis.Logger = { getLogger: () => quiet }
 test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   // Stands in for the PC relay, which has its own tests
   const received = []
+  const sources = []
+  const checks = []
   const relay = createServer((req, res) => {
     let body = ''
     req.on('data', (chunk) => (body += chunk))
     req.on('end', () => {
-      if (req.url === '/hr') received.push(JSON.parse(body).hr)
-      res.statusCode = ['/hr', '/health'].includes(req.url) ? 200 : 404
+      const { pathname, search } = new URL(req.url, 'http://relay')
+      if (pathname === '/hr') received.push(JSON.parse(body).hr)
+      if (req.url === '/hr') sources.push(JSON.parse(body))
+      if (pathname === '/health' && search) checks.push(search)
+      res.statusCode = ['/hr', '/health'].includes(pathname) ? 200 : 404
       res.end('{}')
     })
   })
@@ -166,6 +171,8 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.ok(received.length > 0 && received.every((hr) => hr === 88))
   assert.deepEqual(diag, [])
   assert.equal(state.measuring, true)
+  assert.equal(sources.at(-1).run, service.startedAt)
+  assert.equal(sources.at(-1).missed, 0)
   assert.deepEqual(service.unsent, []) // debug mode is off
   assert.equal(service.recording, false)
 
@@ -187,6 +194,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
     await until(() => state.measuring === true && service.pending === 0)
   }
   assert.ok(sim.notices.includes('no valid HR'))
+  assert.equal(checks[0], `?run=${service.startedAt}&missed=0`)
 
   // A new measurement is sent without waiting for the next minute
   sim.hr = 95

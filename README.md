@@ -125,6 +125,8 @@ Press **Stop** to end it. Nothing starts it at installation or at boot: after St
 
 Nothing is sent when the watch is not worn, or when there has been no new measurement for 10 minutes (set automatic monitoring to 1 minute). The watch still reports to the phone every minute, and the background service keeps running. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. Both connections are retried every minute.
 
+The relay's lines end with `run=HH:MM:SS`, when the watch service that sent them started, and `missed=N`, the minutes before that message in which nothing arrived from it. The same `run` before and after a gap means that the service did not end.
+
 ## Status and troubleshooting
 
 The watch screen shows the current heart rate and one of these states:

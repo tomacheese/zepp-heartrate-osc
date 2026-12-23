@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from './resolve.mjs'
-import { describeLine, urlProblem } from '../shared/view.js'
+import { describeLine, missedMinutes, urlProblem } from '../shared/view.js'
 
 register()
 
@@ -123,4 +123,13 @@ test('settings page', async () => {
   })
   assert.match(off, /Not measuring/)
   assert.match(off, /"--"/)
+})
+
+test('missedMinutes counts the silent minutes of the same run', () => {
+  const state = { run: 1, watchAt: 1_000_000 }
+  const after = (ms, run = 1) => missedMinutes(state, run, state.watchAt + ms)
+  assert.equal(after(70_000), 0)
+  assert.equal(after(5 * 60_000 + 2000), 4)
+  assert.equal(after(5 * 60_000, 2), 0)
+  assert.equal(missedMinutes({}, 1, 1_000_000), 0)
 })
