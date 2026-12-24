@@ -58,9 +58,9 @@ internal static class RelayApp
             return now;
         }
 
-        app.MapGet("/health", (HttpContext context, long? run, long? missed, long? battery) =>
+        app.MapGet("/health", (HttpContext context, long? run, long? missed, long? battery, string? diag) =>
         {
-            Log($"health check from {context.Connection.RemoteIpAddress}{Source(run, missed, battery)}");
+            Log($"health check from {context.Connection.RemoteIpAddress}{Source(run, missed, battery)}{Diag(diag)}");
             return Results.Json(new { ok = true, vrchat = VrChat(), last });
         });
 
@@ -77,6 +77,7 @@ internal static class RelayApp
             long? run = null;
             long? missed = null;
             long? battery = null;
+            string? diag = null;
             try
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(request.Body).ConfigureAwait(false);
@@ -95,6 +96,7 @@ internal static class RelayApp
                 run = Integer(root, "run");
                 missed = Integer(root, "missed");
                 battery = Integer(root, "battery");
+                diag = root.TryGetProperty("diag", out JsonElement text) && text.ValueKind == JsonValueKind.String ? text.GetString() : null;
             }
             catch (JsonException)
             {
@@ -115,7 +117,7 @@ internal static class RelayApp
 
             idle.Change(timeout, Timeout.InfiniteTimeSpan);
             last = new Reading(hr, ts, DateTimeOffset.UtcNow, battery);
-            Log($"hr={hr} ts={ts?.ToString() ?? "-"}{Source(run, missed, battery)}");
+            Log($"hr={hr} ts={ts?.ToString() ?? "-"}{Source(run, missed, battery)}{Diag(diag)}");
             return Results.Json(new { ok = true, vrchat = VrChat() });
         });
 
@@ -128,6 +130,14 @@ internal static class RelayApp
     /// <param name="message">Text to write.</param>
     public static void Log(string message) =>
         Console.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}");
+
+    /// <summary>Formats the diagnostics text of the watch for a log line.</summary>
+    /// <param name="diag">Text from the request; only plain <c>key=value</c> words are logged.</param>
+    /// <returns>Text to append to a log line; empty for anything else.</returns>
+    private static string Diag(string? diag) =>
+        diag is { Length: > 0 and <= 120 } && diag.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '=' or '-')
+            ? $" {diag}"
+            : string.Empty;
 
     /// <summary>Looks for a process on this PC.</summary>
     /// <param name="name">Process name without the extension.</param>

@@ -162,6 +162,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   // A lost first shake is resent after counting unanswered sends
   sim.dropShake = true
   const settle = () => new Promise((r) => setTimeout(r, 50)) // wait for the fake BLE to deliver
+  Math.random = () => 0 // the test build's 1-minute, full runs
   service.onInit('button')
   // A fresh watch does not know the debug switch yet, and records until the phone answers
   assert.match(service.unsent[0][1], / service started v0\.0\.0 by button, /)
@@ -205,7 +206,11 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
     await until(() => state.measuring === true && service.pending === 0)
   }
   assert.ok(sim.notices.includes('no valid HR'))
-  assert.equal(checks[0], `?run=${service.startedAt}&missed=0&battery=80`)
+  assert.ok(
+    checks[0].startsWith(
+      `?run=${service.startedAt}&missed=0&battery=80&diag=n%3D`
+    )
+  )
 
   // A send that fails is shown on the phone, without a notification on the watch
   phone.postMessage(['url', url + '-wrong'])

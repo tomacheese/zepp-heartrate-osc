@@ -14,9 +14,10 @@ import {
   STATUS_KEY,
   STOP_PRESSED_KEY,
   todayShape,
+  WATCHDOG_KEY,
 } from '../shared/hr'
 import { ACTIVE_MINUTES, IDLE_MINUTES, setAlarm } from '../shared/alarm'
-import { writeRecord } from '../shared/record'
+import { readRecord, writeRecord } from '../shared/record'
 import { VERSION } from '../shared/version'
 
 const logger = log.getLogger('hr-service')
@@ -38,6 +39,14 @@ AppService({
     this.time = new Time()
     this.startedAt = this.time.getTime()
     this.link = 'wait'
+    // Test build: each run draws how often it sends and how much it does each time
+    const draw = Math.floor(Math.random() * 4)
+    this.every = 1 + (draw % 2)
+    this.light = draw >= 2
+    this.mode = `${this.every}m-${this.light ? 'light' : 'full'}`
+    this.n = 0
+    this.tickMs = 0
+    this.replyMs = 0
     const load = (key) => {
       try {
         return new LocalStorage().getItem(key)
@@ -89,16 +98,20 @@ AppService({
       logger.log(`wear sensor unavailable: ${error}`)
     }
     const tick = (trigger) => {
-      // Taken back from the current build: getToday tells whether the reading is current
+      const began = this.time.getTime()
+      const lastMs = this.tickMs + this.replyMs
+      this.n++
+      // Taken back from the current build: getToday tells whether the reading is current.
+      // A light run has no getToday, so only a changed value counts as a new measurement
       const reading = readSensor(
-        heartRate,
+        this.light ? { getLast: () => heartRate.getLast() } : heartRate,
         wear,
         this.seen,
         this.time.getTime()
       )
       this.seen = reading.seen
       const { hr } = reading
-      if (this.recording) {
+      if (this.recording && !this.light) {
         this.keep(
           `${trigger}: last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}, pending=${this.pending} shake=${this.zml.messaging.transport.shakeStatus}`
         )
@@ -124,6 +137,7 @@ AppService({
             by: this.by,
             trigger,
             battery: batteryLevel(),
+            diag: this.diag(`ms=${lastMs}`),
             prev: this.prev,
             logs: this.unsent,
           })
@@ -133,8 +147,12 @@ AppService({
       } catch (error) {
         failed(error)
       }
+      this.tickMs = this.time.getTime() - began
     }
-    this.time.onPerMinute(() => tick('minute'))
+    let minutes = 0
+    this.time.onPerMinute(() => {
+      if (++minutes % this.every === 0) tick('minute')
+    })
     tick('start')
   },
   onResult(data) {
@@ -150,6 +168,7 @@ AppService({
     } catch (error) {
       logger.log(`save failed: ${error}`)
     }
+    const began = this.time.getTime()
     this.link = data.ok ? 'ok' : 'pc'
     const idle = data.active === false
     if (data.ok && this.hr) this.sentAt = this.time.getTime()
@@ -163,7 +182,13 @@ AppService({
       idle,
     })
     this.report({ step: 'replied', hr: this.hr, error: data.error })
+    this.replyMs = this.time.getTime() - began
     this.pace(idle)
+  },
+  // What the relay logs about this run: which processing this is, and how often the watchdog has woken
+  diag(extra) {
+    const wd = readRecord(WATCHDOG_KEY)?.count || 0
+    return `n=${this.n} mode=${this.mode} by=${this.by} wd=${wd} ${extra}`
   },
   // Without VRChat, end the service and have the watchdog look again later.
   // No alarm left means that Stop was pressed, so none is registered then
@@ -171,6 +196,7 @@ AppService({
     if (getAllAlarms().length === 0) return
     if (idle) {
       setAlarm(IDLE_MINUTES)
+      this.idled = true
       exit()
       return
     }
@@ -184,13 +210,14 @@ AppService({
     if (!this.zml) return
     try {
       const pressedAt = new LocalStorage().getItem(STOP_PRESSED_KEY)
+      const byStop = this.time.getTime() - pressedAt < 10_000
+      let end = byStop ? 'stop' : 'watch'
+      if (this.idled) end = 'idle'
       this.zml.messaging.transport.sendJson({
         json: {
           method: 'STOPPED',
-          reason:
-            this.time.getTime() - pressedAt < 10_000
-              ? 'by Stop'
-              : 'by the watch',
+          reason: byStop ? 'by Stop' : 'by the watch',
+          diag: this.diag(`end=${end}`),
           press: describeStopPress(pressedAt),
           run: this.startedAt,
         },
@@ -211,6 +238,8 @@ AppService({
   },
   report(fields, notice) {
     if (fields.step) this.step = fields.step
+    // A light run writes nothing but the record the watchdog needs
+    if (!notice && this.light && !fields.destroyed) return
     const status = {
       link: this.link,
       sentAt: this.sentAt,

@@ -165,7 +165,7 @@ The records keep more than a day: every reading with the raw sensor values and w
 
 ## Versions
 
-Releases are tagged automatically. The repository holds the placeholder version `0.0.0`: the relay gets the tag's version when the release is built, and `pnpm run preview` and `pnpm run build` take it from the latest tag of your checkout (`app.json` is restored afterwards). Run them in a git clone that has the tags; a downloaded ZIP of the sources builds as `0.0.0`.
+Releases are tagged automatically. The repository holds the placeholder version `0.0.0`: the relay gets the tag's version when the release is built, and `pnpm run preview` and `pnpm run build` take it from the latest tag of your checkout (`app.json` is restored afterwards). Any other commit than the tagged release is built as a beta of the next patch version, such as `0.1.1-beta.3` for 3 commits after `v0.1.0`; its version code is that of `0.1.1`. Run them in a git clone that has the tags; a downloaded ZIP of the sources builds as `0.0.0`.
 
 ## Development
 

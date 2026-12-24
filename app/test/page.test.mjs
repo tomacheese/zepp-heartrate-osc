@@ -88,12 +88,12 @@ test('the screen follows what the service recorded, not the OS service list', as
   assert.equal(screen(), 'Not measuring')
 
   sim.services = ['app-service/hr'] // listed, but silent
-  at(3 * 60_000)
+  at(4 * 60_000)
   heard(sending)
   assert.equal(screen(), 'Not sending since 21:50')
   open()
   assert.equal(sim.starts, 2) // restarted on opening
-  assert.equal(screen(), 'Started 21:53') // the older record is from before this start
+  assert.equal(screen(), 'Started 21:54') // the older record is from before this start
 
   heard({ ...sending, at: sim.now.getTime(), idle: true })
   assert.equal(screen(), 'Waiting for VRChat')

@@ -31,6 +31,13 @@ AppSideService(
         this.update({
           ended: { run: data.run, byStop: data.reason === 'by Stop' },
         })
+        // The relay keeps the end of each run, also when nobody reads the phone or the Bridge
+        if (data.diag) {
+          this.send(
+            `${this.healthUrl()}?run=${data.run}&diag=${encodeURIComponent(data.diag)}`,
+            'GET'
+          )
+        }
         return this.record(
           `watch service destroyed ${data.reason} (run of ${new Date(data.run).toTimeString().slice(0, 8)}, ${data.press})`,
           EVENTS_KEY
@@ -58,6 +65,7 @@ AppSideService(
         run: data.run,
         missed: missedMinutes(this.state(), data.run, Date.now()),
         ...(Number.isSafeInteger(data.battery) && { battery: data.battery }),
+        ...(data.diag && { diag: data.diag }),
       }
       this.update({
         watchAt: Date.now(),
@@ -71,7 +79,7 @@ AppSideService(
       const request = hr
         ? this.send(this.url(), 'POST', { hr, ts: Date.now(), ...source })
         : this.send(
-            `${this.healthUrl()}?run=${source.run}&missed=${source.missed}${'battery' in source ? `&battery=${source.battery}` : ''}`,
+            `${this.healthUrl()}?run=${source.run}&missed=${source.missed}${'battery' in source ? `&battery=${source.battery}` : ''}${data.diag ? `&diag=${encodeURIComponent(data.diag)}` : ''}`,
             'GET'
           )
       request.then((error) => {

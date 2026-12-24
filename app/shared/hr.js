@@ -5,7 +5,8 @@ export const STOP_PRESSED_KEY = 'stopPressed' // written by the Stop button only
 export const WATCHDOG_KEY = 'watchdog' // file: what the alarm-woken check did
 // File of the service: {at: its start or the last reply, reply: last reply from the phone, link, sentAt, hr}
 export const HEARD_KEY = 'heard'
-export const STALE_MS = 2 * 60_000
+// Longer than the 2 minutes between sends of the slow test runs
+export const STALE_MS = 3.5 * 60_000
 export const isStale = (heard, now) => !!heard && now - heard.at > STALE_MS
 export const WANTED_KEY = 'wanted' // true from Start until Stop
 export const DEBUG_KEY = 'debug' // the watch's copy of the phone's debug switch
