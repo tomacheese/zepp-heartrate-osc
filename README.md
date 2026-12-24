@@ -1,6 +1,6 @@
 # zepp-heartrate-osc
 
-Sends the heart rate recorded by the automatic monitoring of an Amazfit watch (verified on the Bip 6) to a PC once a minute, and forwards it to VRChat over OSC as `/avatar/parameters/HR` (Int).
+Sends the heart rate recorded by the automatic monitoring of an Amazfit watch (verified on the Bip 6) to a PC once a minute while VRChat is running, and forwards it to VRChat over OSC as `/avatar/parameters/HR` (Int).
 
 ```text
 Watch (App Service) → Zepp app on the phone (Side Service) → HTTP POST → PC (relay) → OSC 127.0.0.1:9000
@@ -50,6 +50,10 @@ The unverified devices are included because the [official device list](https://d
 
 ## Known limitations
 
+- While VRChat is not running, the watch screen lights up for a moment every 10 minutes: only a screen can start the background service again.
+- After VRChat starts, it can take up to 10 minutes until the heart rate appears. Opening the watch screen checks at once.
+- The watch can end the background service at any time. It has been seen not to restart it for a night, for a reason not yet known.
+- The watch screen has an `End` button that ends the service as the watch does, for testing the restart. Use `Stop` to stop sending.
 - The sensor gives no time of measurement. A removed watch is detected from its wear status; otherwise a value counts as stale only after 10 minutes without a new measurement. The relay sends `0` 150 seconds after the last value. This has not been verified on real hardware.
 - The relay speaks plain HTTP without authentication and is meant for use inside your LAN only. Anyone on the LAN can send values to it. Do not expose it to the internet.
 
@@ -76,7 +80,7 @@ dotnet publish relay/ZeppHeartRateOsc.Relay -c Release -r linux-x64 -o publish
 
 ### 2. Allow the relay through the firewall
 
-Open `http://<PC IP address>:8787/health` from another device on the LAN, such as the phone's browser. It must show `{"ok":true,...}`. Opening it on the PC itself does not prove that the LAN can reach it.
+Open `http://<PC IP address>:8787/health` from another device on the LAN, such as the phone's browser. It must show `{"ok":true,...}`, with `"vrchat":true` while VRChat is running. Opening it on the PC itself does not prove that the LAN can reach it.
 
 If it does not open on Windows:
 
@@ -119,11 +123,15 @@ Choose your watch. A QR code appears in the terminal. Enable developer mode in t
 
 Open "HR OSC" on the watch and press **Start**. Allow the background service when asked. You can close the screen afterwards. While the watch is measuring, the relay prints a line such as `hr=72 ts=...` every minute.
 
-Press **Stop** to end it. Nothing starts it at installation or at boot: after Start, opening the screen starts it again if it has not reported for 3 minutes. After reinstalling the mini program, press Stop and then Start.
+Press **Stop** to end it. After Start, an alarm checks every minute and restarts the service if the watch ended it or if it has heard nothing from the phone for 2 minutes. Restarting opens the watch screen for a moment. After reinstalling the mini program, press Start.
+
+## Only while VRChat is running
+
+The relay looks for the `VRChat` process on its own PC and says so in every reply. Without it, or after 3 sends in a row could not reach the PC, the watch ends the background service and asks again every 10 minutes. With `OSC_HOST` set to another machine the relay cannot see VRChat, so it always asks the watch to send.
 
 ## When there is no current reading
 
-Nothing is sent when the watch is not worn, or when there has been no new measurement for 10 minutes (set automatic monitoring to 1 minute). The watch still reports to the phone every minute, and the background service keeps running. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. Both connections are retried every minute.
+Nothing is sent when the watch is not worn, or when there has been no new measurement for 10 minutes (set automatic monitoring to 1 minute). While VRChat is running, the watch still reports to the phone every minute. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. Both connections are retried every minute.
 
 The relay's lines end with `run=HH:MM:SS`, when the watch service that sent them started, and `missed=N`, the minutes before that message in which nothing arrived from it. The same `run` before and after a gap means that the service did not end.
 
@@ -131,28 +139,28 @@ The relay's lines end with `run=HH:MM:SS`, when the watch service that sent them
 
 The watch screen shows the current heart rate and one of these states:
 
-| Watch screen             | Meaning and what to check                                                                                 |
-| ------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `Sending`                | Readings reach the PC                                                                                     |
-| `Connecting`             | The service is waiting for its first reply from the phone                                                 |
-| `Not measuring`          | No recent measurement: wear the watch and check automatic monitoring                                      |
-| `Phone not connected`    | The Bluetooth connection, whether the Zepp app is running, and battery restrictions                       |
-| `PC not reachable`       | The URL, whether the relay is running, the firewall, and whether the phone and the PC are on the same LAN |
-| `Not started`            | Press Start                                                                                               |
-| `Stopped`                | Stop was pressed                                                                                          |
-| `Ended by the watch`     | The system ended the background service. Press Start                                                      |
-| `No reports since HH:MM` | The service saved nothing since then. Press Start                                                         |
-| `Started HH:MM`          | The watch cannot show sending while its screen stays on. Check the phone or the relay                     |
+| Watch screen                 | Meaning and what to check                                                                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `Sending`                    | Readings reach the PC                                                                                     |
+| `Connecting`                 | The service is waiting for its first reply from the phone                                                 |
+| `Not measuring`              | No recent measurement: wear the watch and check automatic monitoring                                      |
+| `Phone not connected`        | The Bluetooth connection, whether the Zepp app is running, and battery restrictions                       |
+| `PC not reachable`           | The URL, whether the relay is running, the firewall, and whether the phone and the PC are on the same LAN |
+| `Waiting for VRChat`         | VRChat is not running on the PC, or the PC does not answer                                                |
+| `Stopped. Press Start`       | Start has not been pressed, or Stop was                                                                   |
+| `Started HH:MM`              | The service was just started and has recorded nothing yet                                                 |
+| `Not sending since HH:MM`    | Nothing was recorded for 2 minutes. The alarm restarts the service                                        |
+| `Not sending. No report yet` | The service has recorded nothing that can be read                                                         |
 
-The top of the screen shows the time and the installed version. The state comes from what the background service last saved, which the watch allows only while the screen is off, so `No reports since` does not prove that it stopped. The settings page shows `Not started`, `Stopped`, `Ended by the watch`, `Lost contact`, `Not measuring`, `Sending` or `Connected` in its `Watch` row.
+The top of the screen shows the time and the installed version. The state comes from what the background service last saved, which the watch allows only while the screen is off, so `Not sending since` does not prove that it stopped. The settings page shows `Not started`, `Stopped`, `Ended by the watch`, `Lost contact`, `Not measuring`, `Sending` or `Connected` in its `Watch` row.
 
 The settings page on the phone shows the last heart rate, when the watch was last heard from, and the result of the last send. It refreshes when something new arrives, so reopen it to see whether the watch has gone silent.
 
-Notifications appear when something goes wrong.
+Sending is not announced with notifications. The watch notifies only of errors in the service and of a missing measurement.
 
 ### Debug mode
 
-Turn on `Debug mode` at the bottom of the settings page to investigate a problem. It takes up to a minute to reach the watch. It adds records of stops, restarts and each send to the settings page, sensor details to the watch screen, and a notification when sending starts and succeeds. Nothing is recorded while it is off.
+Turn on `Debug mode` at the bottom of the settings page to investigate a problem. It takes up to a minute to reach the watch. It adds records of stops, restarts and each send to the settings page, and sensor details to the watch screen. Nothing is recorded while it is off.
 
 The records keep more than a day: every reading with the raw sensor values and why it was or was not sent, every send, and every stop with whether Stop had been pressed. `Save the records on the PC` writes them to `watch-records.log` next to the relay. `Show the records as text` puts them in a text field to copy them from.
 
