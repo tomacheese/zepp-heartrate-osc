@@ -7,6 +7,7 @@ import {
   DEBUG_KEY,
   describeLastRun,
   describeStopPress,
+  HEARD_KEY,
   readSensor,
   STATUS_KEY,
   STOP_PRESSED_KEY,
@@ -41,6 +42,7 @@ AppService({
       }
     }
     this.sentAt = load(STATUS_KEY)?.sentAt
+    this.heard(this.startedAt, 0)
     this.debug = !!load(DEBUG_KEY)
     // B: record until the phone says debug mode is off
     this.recording = load(DEBUG_KEY) !== false
@@ -49,6 +51,13 @@ AppService({
       this.start()
     } catch (error) {
       this.report({ hr: null, error: errorText(error) }, 'start failed')
+    }
+  },
+  heard(at, reply) {
+    try {
+      new LocalStorage().setItem(HEARD_KEY, { at, reply })
+    } catch (error) {
+      logger.log(`save failed: ${error}`)
     }
   },
   start() {
@@ -135,6 +144,8 @@ AppService({
     if (!data || data.method !== 'HR_RESULT') return
     this.pending = 0
     this.answered = true
+    const now = this.time.getTime()
+    this.heard(now, now)
     this.unsent = []
     this.prev = ''
     this.debug = !!data.debug

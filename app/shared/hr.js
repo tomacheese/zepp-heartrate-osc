@@ -3,6 +3,9 @@ export const STATUS_KEY = 'status'
 export const STARTED_KEY = 'started' // when the page last called start()
 export const STOP_PRESSED_KEY = 'stopPressed' // written by the Stop button only
 export const WATCHDOG_KEY = 'watchdog' // what the alarm-woken check did
+export const HEARD_KEY = 'heard' // {at: service start or last reply, reply: last reply from the phone}
+export const STALE_MS = 2 * 60_000
+export const isStale = (heard, now) => !!heard && now - heard.at > STALE_MS
 export const WANTED_KEY = 'wanted' // true from Start until Stop
 export const DEBUG_KEY = 'debug' // the watch's copy of the phone's debug switch
 
