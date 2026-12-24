@@ -15,6 +15,7 @@
   "permissions": [
     "data:os.device.info",
     "data:user.hd.heart_rate",
+    "device:os.alarm",
     "device:os.bg_service",
     "device:os.local_storage",
     "device:os.notification"
@@ -30,10 +31,10 @@
     "bip6": {
       "module": {
         "page": {
-          "pages": ["page/index"]
+          "pages": ["page/index", "page/wake"]
         },
         "app-service": {
-          "services": ["app-service/hr"]
+          "services": ["app-service/hr", "app-service/watchdog"]
         },
         "app-side": {
           "path": "app-side/index"
@@ -61,10 +62,10 @@
     "round": {
       "module": {
         "page": {
-          "pages": ["page/index"]
+          "pages": ["page/index", "page/wake"]
         },
         "app-service": {
-          "services": ["app-service/hr"]
+          "services": ["app-service/hr", "app-service/watchdog"]
         },
         "app-side": {
           "path": "app-side/index"
@@ -300,10 +301,10 @@
     "square": {
       "module": {
         "page": {
-          "pages": ["page/index"]
+          "pages": ["page/index", "page/wake"]
         },
         "app-service": {
-          "services": ["app-service/hr"]
+          "services": ["app-service/hr", "app-service/watchdog"]
         },
         "app-side": {
           "path": "app-side/index"

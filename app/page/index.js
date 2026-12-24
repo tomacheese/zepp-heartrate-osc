@@ -1,4 +1,5 @@
 import * as hmUI from '@zos/ui'
+import { cancel, getAllAlarms, REPEAT_MINUTE, set } from '@zos/alarm'
 import { start, stop, getAllAppServices } from '@zos/app-service'
 import { queryPermission, requestPermission } from '@zos/app'
 import { LocalStorage } from '@zos/storage'
@@ -15,9 +16,27 @@ import {
   STATUS_MAX_AGE_MS,
   STOP_PRESSED_KEY,
   WANTED_KEY,
+  WATCHDOG_KEY,
 } from '../shared/hr'
 import { VERSION } from '../shared/version'
 
+const WATCHDOG_FILE = 'app-service/watchdog'
+const WATCHDOG_MINUTES = 1
+const cancelAlarms = () => {
+  for (const id of getAllAlarms()) cancel(id)
+}
+// One repeating alarm, which also survives a reboot
+const setAlarm = () => {
+  cancelAlarms()
+  return set({
+    url: WATCHDOG_FILE,
+    delay: WATCHDOG_MINUTES * 60,
+    store: true,
+    repeat_type: REPEAT_MINUTE,
+    repeat_period: WATCHDOG_MINUTES,
+    repeat_duration: 1,
+  })
+}
 const PERMISSIONS = ['device:os.bg_service']
 const isRunning = () =>
   getAllAppServices().some((file) => String(file).includes(SERVICE_FILE))
@@ -73,10 +92,18 @@ Page({
       hmUI.widget.BUTTON,
       button(278, 'Start', 0x1a_7f_37, () => this.startService('button'))
     )
-    hmUI.createWidget(
-      hmUI.widget.BUTTON,
-      button(358, 'Stop', 0x9a_2b_2b, () => this.stopService())
-    )
+    hmUI.createWidget(hmUI.widget.BUTTON, {
+      ...button(358, 'Stop', 0x9a_2b_2b, () => this.stopService()),
+      w: px(135),
+    })
+    // Test build only: ends the service like the watch does, leaving the alarm to restart it
+    hmUI.createWidget(hmUI.widget.BUTTON, {
+      ...button(358, 'End', 0x55_55_55, () =>
+        stop({ file: SERVICE_FILE, complete_func: () => this.refresh() })
+      ),
+      x: left + px(200),
+      w: px(135),
+    })
     this.heartRate = new HeartRate()
     this.time = new Time()
     try {
@@ -114,6 +141,7 @@ Page({
     const run = () => {
       save(WANTED_KEY, true)
       this.stopPressedAt = 0
+      if (!setAlarm()) hmUI.showToast({ text: 'alarm failed' })
       // Leave a service alone while it reports
       if (this.isAlive(load(STATUS_KEY) || {})) return this.refresh()
       this.note = load(DEBUG_KEY) ? describeLastRun(load(STATUS_KEY)) : ''
@@ -144,6 +172,7 @@ Page({
     })
   },
   stopService() {
+    cancelAlarms()
     save(WANTED_KEY, false)
     this.stopPressedAt = this.time.getTime()
     this.note = ''
@@ -190,6 +219,11 @@ Page({
         `${s.at ? clock(s.at) : '--:--'} ${s.step || '-'}`,
         s.error || this.note
       )
+    }
+    const dog = load(WATCHDOG_KEY)
+    if (dog) {
+      lines.push(`Alarm x${dog.count} ${clock(dog.last)}`)
+      if (dog.restart) lines.push(`Restart ${clock(dog.restart)} ${dog.result}`)
     }
     this.statusText.setProperty(hmUI.prop.TEXT, lines.join('\n'))
   },

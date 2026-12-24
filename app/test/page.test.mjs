@@ -13,13 +13,19 @@ const sim = (globalThis.sim = {
   now: new Date(),
 })
 register({
+  '@zos/alarm': `
+    export const REPEAT_MINUTE = 1
+    export const set = (o) => { globalThis.sim.alarms = [o]; return 7 }
+    export const getAllAlarms = () => (globalThis.sim.alarms ?? []).map(() => 7)
+    export const cancel = () => { globalThis.sim.alarms = [] }`,
+  '@zos/router': 'export const exit = () => globalThis.sim.exit()',
   '@zos/ui': `
     export const widget = {}, align = {}, text_style = {}, prop = { TEXT: 'text' }
     export const createWidget = () => ({ setProperty: (_, v) => globalThis.sim.texts.push(v) })
     export const showToast = () => {}`,
   '@zos/app-service': `
     export const getAllAppServices = () => globalThis.sim.services
-    export const start = ({ file }) => { globalThis.sim.starts++; globalThis.sim.services = [file]; return 0 }
+    export const start = ({ file, complete_func }) => { globalThis.sim.starts++; globalThis.sim.services = [file]; complete_func({ result: true }); return 0 }
     export const stop = ({ complete_func }) => { globalThis.sim.services = []; complete_func?.({ result: true }) }`,
   '@zos/app':
     'export const queryPermission = () => [2]\nexport const requestPermission = () => {}',
@@ -32,6 +38,7 @@ register({
     export class HeartRate { getLast() { return globalThis.sim.hr } }
     export class Wear { getStatus() { return globalThis.sim.worn } }
     export class Time { getTime() { return globalThis.sim.now.getTime() } }`,
+  '@zos/utils': 'export const log = { getLogger: () => ({ log() {} }) }',
   '@zos/device':
     'export const getDeviceInfo = () => ({ width: 390, height: 450 })',
 })
@@ -60,6 +67,16 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   page.startService('button')
   page.refresh()
   assert.equal(sim.starts, 1)
+  assert.deepEqual(sim.alarms, [
+    {
+      url: 'app-service/watchdog',
+      delay: 300,
+      store: true,
+      repeat_type: 1,
+      repeat_period: 5,
+      repeat_duration: 1,
+    },
+  ])
   assert.equal(screen(), 'Started 21:50') // nothing can be saved while the screen is on
 
   sim.services = [] // a service that saves is alive even if it is not listed
@@ -110,4 +127,31 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   assert.equal(screen(), 'Stopped. Press Start')
   open()
   assert.equal(sim.starts, 3) // no restart after Stop
+})
+
+test('the alarm-woken check opens a page only when the service is gone, and the page starts it', async (t) => {
+  let watchdog
+  let wake
+  let exits = 0
+  globalThis.AppService = (o) => (watchdog = o)
+  globalThis.sim.exit = () => exits++
+  globalThis.Page = (o) => (wake = o)
+  await import('../app-service/watchdog.js')
+  await import('../page/wake.js')
+  sim.store = {}
+  sim.starts = 0
+  sim.alarms = []
+  sim.services = ['app-service/hr']
+  watchdog.onInit()
+  assert.deepEqual(sim.alarms, [])
+  sim.services = []
+  watchdog.onInit()
+  assert.deepEqual(sim.alarms, [{ url: 'page/wake', delay: 120 }])
+  assert.equal(sim.starts, 0)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  wake.build()
+  assert.equal(sim.starts, 1)
+  assert.equal(sim.store.watchdog.result, 'ok')
+  t.mock.timers.tick(2000)
+  assert.equal(exits, 1)
 })
