@@ -70,17 +70,17 @@ public class RelayTests
         Console.SetOut(output);
         try
         {
-            using var body = new StringContent($"{{\"hr\":72,\"run\":{run},\"missed\":4}}", Encoding.UTF8, "application/json");
+            using var body = new StringContent($"{{\"hr\":72,\"run\":{run},\"missed\":4,\"battery\":81}}", Encoding.UTF8, "application/json");
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(new Uri("/hr", UriKind.Relative), body, token)).StatusCode);
-            _ = await client.GetStringAsync(new Uri($"/health?run={run}&missed=0", UriKind.Relative), token);
+            Assert.Contains("\"battery\":81", await client.GetStringAsync(new Uri($"/health?run={run}&missed=0&battery=80", UriKind.Relative), token));
         }
         finally
         {
             Console.SetOut(original);
         }
 
-        Assert.Contains("hr=72 ts=- run=14:12:15 missed=4", output.ToString());
-        Assert.Contains(" run=14:12:15 missed=0", output.ToString());
+        Assert.Contains("hr=72 ts=- run=14:12:15 missed=4 battery=81", output.ToString());
+        Assert.Contains(" run=14:12:15 missed=0 battery=80", output.ToString());
     }
 
     /// <summary>After the readings stop, the avatar parameter is reset to 0.</summary>

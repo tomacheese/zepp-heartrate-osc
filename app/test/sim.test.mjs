@@ -27,7 +27,8 @@ const stubs = {
       getTime() { return Date.now() + (globalThis.sim.offset ?? 0) }
       onPerMinute(f) { globalThis.sim.tick = f }
     }
-    export class Wear { getStatus() { return globalThis.sim.worn ?? 1 } }`,
+    export class Wear { getStatus() { return globalThis.sim.worn ?? 1 } }
+    export class Battery { getCurrent() { return 80 } }`,
   // While screenOn is set, refuse writes like a watch with its screen on
   '@zos/storage': `
     export class LocalStorage {
@@ -173,6 +174,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.equal(state.measuring, true)
   assert.equal(sources.at(-1).run, service.startedAt)
   assert.equal(sources.at(-1).missed, 0)
+  assert.equal(sources.at(-1).battery, 80)
   assert.deepEqual(service.unsent, []) // debug mode is off
   assert.equal(service.recording, false)
 
@@ -194,7 +196,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
     await until(() => state.measuring === true && service.pending === 0)
   }
   assert.ok(sim.notices.includes('no valid HR'))
-  assert.equal(checks[0], `?run=${service.startedAt}&missed=0`)
+  assert.equal(checks[0], `?run=${service.startedAt}&missed=0&battery=80`)
 
   // A new measurement is sent without waiting for the next minute
   sim.hr = 95

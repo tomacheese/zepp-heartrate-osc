@@ -41,9 +41,9 @@ internal static class RelayApp
         app.Lifetime.ApplicationStopped.Register(udp.Dispose);
         Reading? last = null;
 
-        app.MapGet("/health", (HttpContext context, long? run, long? missed) =>
+        app.MapGet("/health", (HttpContext context, long? run, long? missed, long? battery) =>
         {
-            Log($"health check from {context.Connection.RemoteIpAddress}{Source(run, missed)}");
+            Log($"health check from {context.Connection.RemoteIpAddress}{Source(run, missed, battery)}");
             return Results.Json(new { ok = true, last });
         });
 
@@ -59,6 +59,7 @@ internal static class RelayApp
             long? ts = null;
             long? run = null;
             long? missed = null;
+            long? battery = null;
             try
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(request.Body).ConfigureAwait(false);
@@ -76,6 +77,7 @@ internal static class RelayApp
                 ts = Integer(root, "ts");
                 run = Integer(root, "run");
                 missed = Integer(root, "missed");
+                battery = Integer(root, "battery");
             }
             catch (JsonException)
             {
@@ -95,8 +97,8 @@ internal static class RelayApp
             }
 
             idle.Change(timeout, Timeout.InfiniteTimeSpan);
-            last = new Reading(hr, ts, DateTimeOffset.UtcNow);
-            Log($"hr={hr} ts={ts?.ToString() ?? "-"}{Source(run, missed)}");
+            last = new Reading(hr, ts, DateTimeOffset.UtcNow, battery);
+            Log($"hr={hr} ts={ts?.ToString() ?? "-"}{Source(run, missed, battery)}");
             return Results.Json(new { ok = true });
         });
 
@@ -122,13 +124,15 @@ internal static class RelayApp
     /// <summary>Describes which run of the watch service a request came from.</summary>
     /// <param name="run">Start time of the run in Unix milliseconds.</param>
     /// <param name="missed">Minutes without a message from that run before this one.</param>
+    /// <param name="battery">Battery level of the watch in percent.</param>
     /// <returns>Text to append to a log line; empty for what the request did not say.</returns>
-    private static string Source(long? run, long? missed)
+    private static string Source(long? run, long? missed, long? battery)
     {
         var started = run is >= 0 and <= 253_402_300_799_999
             ? $" run={DateTimeOffset.FromUnixTimeMilliseconds(run.Value).ToLocalTime():HH:mm:ss}"
             : string.Empty;
-        return missed is null ? started : $"{started} missed={missed}";
+        var silent = missed is null ? started : $"{started} missed={missed}";
+        return battery is null ? silent : $"{silent} battery={battery}";
     }
 
     /// <summary>Saves the debug records of the mini program to a text file.</summary>
@@ -204,5 +208,6 @@ internal static class RelayApp
     /// <param name="Hr">Heart rate.</param>
     /// <param name="Ts">Send time reported by the phone, in Unix milliseconds.</param>
     /// <param name="ReceivedAt">Time the relay received it.</param>
-    private sealed record Reading(int Hr, long? Ts, DateTimeOffset ReceivedAt);
+    /// <param name="Battery">Battery level of the watch in percent, if it was sent.</param>
+    private sealed record Reading(int Hr, long? Ts, DateTimeOffset ReceivedAt, long? Battery);
 }

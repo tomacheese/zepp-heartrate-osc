@@ -57,6 +57,7 @@ AppSideService(
       const source = {
         run: data.run,
         missed: missedMinutes(this.state(), data.run, Date.now()),
+        ...(Number.isSafeInteger(data.battery) && { battery: data.battery }),
       }
       this.update({
         watchAt: Date.now(),
@@ -68,7 +69,7 @@ AppSideService(
       const request = hr
         ? this.send(this.url(), 'POST', { hr, ts: Date.now(), ...source })
         : this.send(
-            `${this.healthUrl()}?run=${source.run}&missed=${source.missed}`,
+            `${this.healthUrl()}?run=${source.run}&missed=${source.missed}${'battery' in source ? `&battery=${source.battery}` : ''}`,
             'GET'
           )
       request.then((error) => {

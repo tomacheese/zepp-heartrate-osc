@@ -1,6 +1,6 @@
 import { appPlugin } from '@zeppos/zml/3.0/module/messaging/plugin/app'
 import { notify } from '@zos/notification'
-import { HeartRate, Time, Wear } from '@zos/sensor'
+import { Battery, HeartRate, Time, Wear } from '@zos/sensor'
 import { LocalStorage } from '@zos/storage'
 import { log } from '@zos/utils'
 import {
@@ -18,6 +18,15 @@ const logger = log.getLogger('hr-service')
 const errorText = (e) => String((e && e.message) || e)
 
 // Diagnostic build: start, per-minute work and sending of the first prototype
+// Percent. A failed read must not stop the heart rate
+const batteryLevel = () => {
+  try {
+    return new Battery().getCurrent()
+  } catch (error) {
+    console.log(`battery read failed: ${error}`)
+  }
+}
+
 AppService({
   onInit(param = 'unknown') {
     this.by = param
@@ -108,6 +117,7 @@ AppService({
             run: this.startedAt,
             by: this.by,
             trigger,
+            battery: batteryLevel(),
             prev: this.prev,
             logs: this.unsent,
           })
