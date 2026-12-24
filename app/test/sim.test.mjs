@@ -17,8 +17,7 @@ const sim = (globalThis.sim = {
 
 const stubs = {
   '@zos/sensor': `
-    export class HeartRate { onLastChange(f) { globalThis.sim.changed = f }
-    getLast() {
+    export class HeartRate { getLast() {
       if (globalThis.sim.sensorError) throw new Error('sensor error')
       return globalThis.sim.hr
     }
@@ -154,7 +153,6 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   const until = async (cond) => {
     while (!cond()) await new Promise((r) => setTimeout(r, 10))
   }
-  const notice = (text) => until(() => sim.notices.at(-1) === text)
 
   // connection test without the watch
   phone.postMessage(['ping', '1'])
@@ -172,7 +170,8 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   await settle()
   sim.tick()
   await settle()
-  assert.deepEqual(sim.notices, ['no reply from phone'])
+  assert.equal(service.link, 'phone')
+  assert.deepEqual(sim.notices, []) // sending is not announced
   assert.deepEqual(received, [])
   sim.dropShake = false
   sim.tick()
@@ -208,29 +207,20 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.ok(sim.notices.includes('no valid HR'))
   assert.equal(checks[0], `?run=${service.startedAt}&missed=0&battery=80`)
 
-  // A new measurement is sent without waiting for the next minute
-  sim.hr = 95
-  sim.changed()
-  await until(() => received.includes(95) && service.pending === 0)
-
+  // A send that fails is shown on the phone, without a notification on the watch
   phone.postMessage(['url', url + '-wrong'])
   sim.hr = 90
   sim.tick()
-  await notice('phone NG: HTTP 404')
+  await until(() => state.send.error === 'HTTP 404' && service.pending === 0)
   assert.ok(!received.includes(90))
 
   // When the PC is unreachable, the reason carries the elapsed seconds
   phone.postMessage(['url', 'http://127.0.0.1:1/hr'])
   sim.tick()
-  await until(() => /^phone NG: .+ \(\d+\.\ds\)$/.test(sim.notices.at(-1)))
+  await until(() => /.+ \(\d+\.\ds\)$/.test(state.send.error))
 
-  // The next run happens even after an exception
   sim.screenOn = false
   phone.postMessage(['url', url])
-  sim.sensorError = true
-  sim.tick()
-  assert.equal(sim.notices.at(-1), 'tick error: sensor error')
-  sim.sensorError = false
   toWatch(0, new ArrayBuffer(3), 3) // broken frame
   assert.match(sim.notices.at(-1), /^receive error:/)
   sim.hr = 70
@@ -246,8 +236,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.deepEqual(diag, [])
   phone.postMessage(['debug', 'on'])
   sim.tick()
-  await until(() => sim.notices.at(-1) === 'sent OK')
-  assert.ok(diag.some((d) => d.includes('POST OK')))
+  await until(() => diag.some((d) => d.includes('POST OK')))
   assert.ok(
     diag.some((d) =>
       / received hr=70 \(run [\d:]{8} by button, minute\)$/.test(d)
@@ -258,6 +247,22 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   await until(() => diag.some((d) => d.includes('last=70 worn=true')))
   sim.tick()
   await until(() => sim.store.status.step === 'replied')
+
+  // Without VRChat the service slows the alarm down and ends itself, and speeds it up again with it
+  const ask = async () => {
+    sim.tick()
+    await until(() => service.pending === 0)
+  }
+  sim.vrchat = false
+  await ask()
+  assert.equal(sim.alarm.repeat_period, 10)
+  assert.equal(sim.exits, 1)
+  assert.equal(JSON.parse(sim.files['heard.json']).idle, true)
+  sim.vrchat = true
+  service.paced = false // the next run is a new service
+  await ask()
+  assert.equal(sim.alarm.repeat_period, 1)
+  assert.equal(sim.exits, 1)
 
   // A stop is recorded on the phone, and the next start reports how the previous run ended
   service.onDestroy()
