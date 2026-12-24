@@ -82,18 +82,10 @@ Page({
       hmUI.widget.BUTTON,
       button(278, 'Start', 0x1a_7f_37, () => this.startService('button'))
     )
-    hmUI.createWidget(hmUI.widget.BUTTON, {
-      ...button(358, 'Stop', 0x9a_2b_2b, () => this.stopService()),
-      w: px(135),
-    })
-    // Test build only: ends the service like the watch does, leaving the alarm to restart it
-    hmUI.createWidget(hmUI.widget.BUTTON, {
-      ...button(358, 'End', 0x55_55_55, () =>
-        stop({ file: SERVICE_FILE, complete_func: () => this.refresh() })
-      ),
-      x: left + px(200),
-      w: px(135),
-    })
+    hmUI.createWidget(
+      hmUI.widget.BUTTON,
+      button(358, 'Stop', 0x9a_2b_2b, () => this.stopService())
+    )
     this.heartRate = new HeartRate()
     this.time = new Time()
     try {

@@ -53,7 +53,6 @@ The unverified devices are included because the [official device list](https://d
 - While VRChat is not running, the watch screen lights up for a moment every 10 minutes: only a screen can start the background service again.
 - After VRChat starts, it can take up to 10 minutes until the heart rate appears. Opening the watch screen checks at once.
 - The watch can end the background service at any time. It has been seen not to restart it for a night, for a reason not yet known.
-- The watch screen has an `End` button that ends the service as the watch does, for testing the restart. Use `Stop` to stop sending.
 - The sensor gives no time of measurement. A removed watch is detected from its wear status; otherwise a value counts as stale only after 10 minutes without a new measurement. The relay sends `0` 150 seconds after the last value. This has not been verified on real hardware.
 - The relay speaks plain HTTP without authentication and is meant for use inside your LAN only. Anyone on the LAN can send values to it. Do not expose it to the internet.
 
