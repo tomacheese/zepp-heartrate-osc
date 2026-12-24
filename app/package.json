@@ -1,0 +1,37 @@
+{
+  "name": "zepp-heartrate-osc-app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Zepp OS mini program that sends the latest heart rate to a PC relay every minute",
+  "license": "MIT",
+  "author": "Tomachi",
+  "homepage": "https://github.com/tomacheese/zepp-heartrate-osc",
+  "bugs": {
+    "url": "https://github.com/tomacheese/zepp-heartrate-osc/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:tomacheese/zepp-heartrate-osc.git"
+  },
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "build": "node scripts/zeus.mjs build --build-in-tmp false",
+    "preview": "node scripts/zeus.mjs preview",
+    "test": "node --test shared/hr.test.js test/page.test.mjs test/setting.test.mjs test/sim.test.mjs",
+    "lint": "pnpm run lint:prettier && pnpm run lint:eslint",
+    "lint:prettier": "prettier --check . ../README.md",
+    "lint:eslint": "eslint . -c eslint.config.mjs",
+    "fix": "prettier --write . ../README.md && eslint . -c eslint.config.mjs --fix"
+  },
+  "dependencies": {
+    "@zeppos/zml": "0.0.43"
+  },
+  "devDependencies": {
+    "@book000/eslint-config": "1.18.21",
+    "@zeppos/zeus-cli": "1.10.3",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.3"
+  }
+}

@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  bump-version:
+    name: Bump version
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: write
+
+    outputs:
+      version: ${{ steps.tag-version.outputs.new_version }}
+      tag: ${{ steps.tag-version.outputs.new_tag }}
+      changelog: ${{ steps.tag-version.outputs.changelog }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Bump version and push tag
+        id: tag-version
+        uses: mathieudutour/github-tag-action@a22cf08638b34d5badda920f9daf6e72c477b07b # v6.2
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          default_bump: "minor"
+          custom_release_rules: "feat:minor:✨ Features,fix:patch:🐛 Fixes,docs:patch:📰 Docs,chore:patch:🎨 Chore,perf:patch:🎈 Performance improvements,refactor:patch:🧹 Refactoring,build:patch:🔍 Build,ci:patch:🔍 CI,revert:patch:⏪ Revert,style:patch:🧹 Style,test:patch:👀 Test,release:major:📦 Release"
+
+  build-and-release:
+    name: Build and Release
+    runs-on: windows-latest
+    needs: bump-version
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish relay
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ needs.bump-version.outputs.version }}
+        run: dotnet publish relay/ZeppHeartRateOsc.Relay -c Release -r win-x64 -o publish "-p:Version=$env:APP_VERSION"
+
+      - name: Create zip
+        shell: pwsh
+        run: Compress-Archive -Path publish/ZeppHeartRateOsc.Relay.exe -DestinationPath ZeppHeartRateOsc.Relay.zip -Force
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          body: ${{ needs.bump-version.outputs.changelog }}
+          tag_name: ${{ needs.bump-version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          files: ZeppHeartRateOsc.Relay.zip
