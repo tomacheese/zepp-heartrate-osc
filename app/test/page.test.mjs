@@ -98,6 +98,16 @@ test('the screen follows what the service recorded, not the OS service list', as
   heard({ ...sending, at: sim.now.getTime(), idle: true })
   assert.equal(screen(), 'Waiting for VRChat')
 
+  // The watchdog's record is for debug mode, and may lack its count
+  sim.files['watchdog.json'] = JSON.stringify({ restart: now, result: 'ok' })
+  page.refresh()
+  assert.doesNotMatch(sim.texts.at(-1), /Alarm|Restart/)
+  sim.store.debug = true
+  page.refresh()
+  assert.doesNotMatch(sim.texts.at(-1), /Alarm|undefined/)
+  assert.match(sim.texts.at(-1), /Restart 21:50 ok/)
+  sim.store.debug = false
+
   page.stopService()
   heard({ ...sending, at: sim.now.getTime() })
   assert.equal(screen(), 'Stopped. Press Start')

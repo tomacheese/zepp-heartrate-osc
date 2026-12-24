@@ -62,6 +62,8 @@ AppSideService(
       this.update({
         watchAt: Date.now(),
         run: data.run,
+        // A message proves that the service is alive, whatever end was reported before
+        ended: undefined,
         measuring: !!hr,
         ...(hr && { hr, hrAt: Date.now() }),
       })
@@ -76,7 +78,7 @@ AppSideService(
         // Send only while VRChat runs. 3 failures in a row count as not running: the PC may be off
         const fails = error ? (this.state().fails || 0) + 1 : 0
         const active = error ? fails < 3 : this.vrchat !== false
-        this.update({ fails })
+        this.update({ fails, idle: !active })
         this.record(`${hr ? 'POST' : 'CHECK'} ${error || 'OK'}`)
         this.update({ send: { error, at: Date.now() } })
         this.call({

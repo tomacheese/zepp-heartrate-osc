@@ -151,7 +151,7 @@ The watch screen shows the current heart rate and one of these states:
 | `Not sending since HH:MM`    | Nothing was recorded for 2 minutes. The alarm restarts the service                                        |
 | `Not sending. No report yet` | The service has recorded nothing that can be read                                                         |
 
-The top of the screen shows the time and the installed version. The state comes from what the background service last saved, which the watch allows only while the screen is off, so `Not sending since` does not prove that it stopped. The settings page shows `Not started`, `Stopped`, `Ended by the watch`, `Lost contact`, `Not measuring`, `Sending` or `Connected` in its `Watch` row.
+The top of the screen shows the time and the installed version. The state comes from what the background service last saved, which the watch allows only while the screen is off, so `Not sending since` does not prove that it stopped. The settings page shows `Not started`, `Waiting for VRChat`, `Stopped`, `Ended by the watch`, `Lost contact`, `Not measuring`, `Sending` or `Connected` in its `Watch` row.
 
 The settings page on the phone shows the last heart rate, when the watch was last heard from, and the result of the last send. It refreshes when something new arrives, so reopen it to see whether the watch has gone silent.
 

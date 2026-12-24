@@ -29,7 +29,7 @@ AppService({
       skip =
         now - old.restart < 125_000 ||
         (stale && now - old.kicked < 600_000 && !(heard.reply > old.kicked))
-      return { count: old.count + 1, last: now }
+      return { count: (old.count || 0) + 1, last: now }
     })
     if (skip || (running && !stale)) return
     // start() is refused here (error 255), so have a one-shot alarm open a page that calls it.

@@ -206,11 +206,11 @@ Page({
         `${s.at ? clock(s.at) : '--:--'} ${s.step || '-'}`,
         s.error || this.note
       )
-    }
-    const dog = readRecord(WATCHDOG_KEY)
-    if (dog) {
-      lines.push(`Alarm x${dog.count} ${clock(dog.last)}`)
-      if (dog.restart) lines.push(`Restart ${clock(dog.restart)} ${dog.result}`)
+      // Either field can be missing: the watchdog and the page it opens both write this record
+      const dog = readRecord(WATCHDOG_KEY)
+      if (dog?.count) lines.push(`Alarm x${dog.count} ${clock(dog.last)}`)
+      if (dog?.restart)
+        lines.push(`Restart ${clock(dog.restart)} ${dog.result}`)
     }
     this.statusText.setProperty(hmUI.prop.TEXT, lines.join('\n'))
   },

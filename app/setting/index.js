@@ -99,20 +99,27 @@ const group = (title, children) =>
 const clock = (at) => new Date(at).toTimeString().slice(0, 8)
 
 // What the watch service is doing, as far as the phone has heard, and what to do about it
-function watchStatus({ watchAt, run, ended, measuring, send }) {
+function watchStatus({ watchAt, run, ended, idle, measuring, send }) {
   if (!watchAt) return ['Not started', 'Press Start on the watch']
   const last = `Last contact ${clock(watchAt)}`
+  // Without VRChat the service ends itself after each check, which is not the watch ending it
+  if (idle && Date.now() - watchAt <= 12 * 60 * 1000) {
+    return ['Waiting for VRChat', `The watch checks every 10 minutes. ${last}`]
+  }
   // Matched by run: an earlier run's end signal can arrive after the next run's first report
   if (ended && ended.run === run) {
     return ended.byStop
       ? ['Stopped', `Stop was pressed. ${last}`]
-      : ['Ended by the watch', `Press Start on the watch. ${last}`]
+      : [
+          'Ended by the watch',
+          `It restarts by itself within a few minutes. ${last}`,
+        ]
   }
   // The watch reports every minute, so more than 3 minutes of silence means it is disconnected
   if (Date.now() - watchAt > 3 * 60 * 1000) {
     return [
       'Lost contact',
-      `${last}. Check Bluetooth, then press Start on the watch`,
+      `${last}. Check Bluetooth. If it does not come back, press Start on the watch`,
     ]
   }
   if (!measuring) return ['Not measuring', last]

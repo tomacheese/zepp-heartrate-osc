@@ -125,6 +125,24 @@ test('settings page', async () => {
   assert.match(off, /"--"/)
 })
 
+test('the watch row tells waiting for VRChat apart from an end', async () => {
+  let page
+  globalThis.AppSettingsPage = (o) => (page = o)
+  await import('../setting/index.js?watch-row')
+  const render = (state) =>
+    JSON.stringify(
+      page.build({
+        settingsStorage: {
+          getItem: (k) => (k === 'state' ? JSON.stringify(state) : undefined),
+          setItem() {},
+        },
+      })
+    )
+  const ended = { watchAt: Date.now(), run: 1, ended: { run: 1 } }
+  assert.match(render({ ...ended, idle: true }), /Waiting for VRChat/)
+  assert.match(render(ended), /It restarts by itself/)
+})
+
 test('missedMinutes counts the silent minutes of the same run', () => {
   const state = { run: 1, watchAt: 1_000_000 }
   const after = (ms, run = 1) => missedMinutes(state, run, state.watchAt + ms)
