@@ -2,9 +2,15 @@ import { getAllAppServices, start, stop } from '@zos/app-service'
 import { getDeviceInfo } from '@zos/device'
 import { exit } from '@zos/router'
 import { Time } from '@zos/sensor'
-import { LocalStorage } from '@zos/storage'
 import * as hmUI from '@zos/ui'
-import { HEARD_KEY, isStale, SERVICE_FILE, WATCHDOG_KEY } from '../shared/hr'
+import {
+  HEARD_KEY,
+  isStale,
+  SERVICE_FILE,
+  STARTED_KEY,
+  WATCHDOG_KEY,
+} from '../shared/hr'
+import { readRecord, writeRecord } from '../shared/record'
 
 // Opened by the watchdog's alarm when the service is gone or silent: only a page is able to start it again
 Page({
@@ -23,16 +29,11 @@ Page({
     })
     const finish = (result, delay) => {
       console.log(`restart from the alarm: ${result}`)
-      try {
-        const storage = new LocalStorage()
-        storage.setItem(WATCHDOG_KEY, {
-          ...storage.getItem(WATCHDOG_KEY),
-          restart: new Time().getTime(),
-          result,
-        })
-      } catch (error) {
-        console.log(`save failed: ${error}`)
-      }
+      writeRecord(WATCHDOG_KEY, {
+        ...readRecord(WATCHDOG_KEY),
+        restart: new Time().getTime(),
+        result,
+      })
       text.setProperty(hmUI.prop.TEXT, `HR OSC\nRestart ${result}`)
       setTimeout(exit, delay)
     }
@@ -40,6 +41,7 @@ Page({
       String(file).includes(SERVICE_FILE)
     )
     const restart = () => {
+      writeRecord(STARTED_KEY, { at: new Time().getTime() })
       const code = start({
         file: SERVICE_FILE,
         param: 'alarm',
@@ -49,12 +51,7 @@ Page({
       if (code !== 0) finish(`error ${code}`, 10_000)
     }
     if (!running) return restart()
-    let heard
-    try {
-      heard = new LocalStorage().getItem(HEARD_KEY)
-    } catch (error) {
-      console.log(`read failed: ${error}`)
-    }
+    const heard = readRecord(HEARD_KEY)
     if (!isStale(heard, new Time().getTime())) return finish('not needed', 1000)
     // If the callback never comes, the watchdog finds the service gone and asks again
     const code = stop({ file: SERVICE_FILE, complete_func: restart })

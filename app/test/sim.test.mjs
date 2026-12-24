@@ -30,6 +30,9 @@ const stubs = {
     export class Wear { getStatus() { return globalThis.sim.worn ?? 1 } }
     export class Battery { getCurrent() { return 80 } }`,
   // While screenOn is set, refuse writes like a watch with its screen on
+  '@zos/fs': `
+    export const readFileSync = ({ path }) => (globalThis.sim.files ??= {})[path]
+    export const writeFileSync = ({ path, data }) => { (globalThis.sim.files ??= {})[path] = data }`,
   '@zos/storage': `
     export class LocalStorage {
       getItem(k) { return globalThis.sim.store[k] }

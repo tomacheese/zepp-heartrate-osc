@@ -1,9 +1,10 @@
 export const SERVICE_FILE = 'app-service/hr'
 export const STATUS_KEY = 'status'
-export const STARTED_KEY = 'started' // when the page last called start()
+export const STARTED_KEY = 'started' // file of the pages: {at: when start() was last called}
 export const STOP_PRESSED_KEY = 'stopPressed' // written by the Stop button only
-export const WATCHDOG_KEY = 'watchdog' // what the alarm-woken check did
-export const HEARD_KEY = 'heard' // {at: service start or last reply, reply: last reply from the phone}
+export const WATCHDOG_KEY = 'watchdog' // file: what the alarm-woken check did
+// File of the service: {at: its start or the last reply, reply: last reply from the phone, link, sentAt, hr}
+export const HEARD_KEY = 'heard'
 export const STALE_MS = 2 * 60_000
 export const isStale = (heard, now) => !!heard && now - heard.at > STALE_MS
 export const WANTED_KEY = 'wanted' // true from Start until Stop

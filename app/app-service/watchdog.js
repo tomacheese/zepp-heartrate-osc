@@ -1,9 +1,9 @@
 import { set } from '@zos/alarm'
 import { getAllAppServices } from '@zos/app-service'
 import { Time } from '@zos/sensor'
-import { LocalStorage } from '@zos/storage'
 import { log } from '@zos/utils'
 import { HEARD_KEY, isStale, SERVICE_FILE, WATCHDOG_KEY } from '../shared/hr'
+import { readRecord, writeRecord } from '../shared/record'
 
 const logger = log.getLogger('hr-watchdog')
 
@@ -12,24 +12,14 @@ AppService({
   onInit() {
     const time = new Time()
     const record = (patch) => {
-      try {
-        const storage = new LocalStorage()
-        const old = storage.getItem(WATCHDOG_KEY) || { count: 0 }
-        storage.setItem(WATCHDOG_KEY, { ...old, ...patch(old) })
-      } catch (error) {
-        logger.log(`save failed: ${error}`)
-      }
+      const old = readRecord(WATCHDOG_KEY) || { count: 0 }
+      writeRecord(WATCHDOG_KEY, { ...old, ...patch(old) })
     }
     const now = time.getTime()
     const running = getAllAppServices().some((file) =>
       String(file).includes(SERVICE_FILE)
     )
-    let heard
-    try {
-      heard = new LocalStorage().getItem(HEARD_KEY)
-    } catch (error) {
-      logger.log(`read failed: ${error}`)
-    }
+    const heard = readRecord(HEARD_KEY)
     const stale = running && isStale(heard, now)
     logger.log(`woke, service running: ${running}, silent: ${stale}`)
     // A wake alarm set less than 125 s ago is still pending. A lost record only costs a spare alarm.

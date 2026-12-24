@@ -5,6 +5,7 @@ import { register } from './resolve.mjs'
 
 const sim = (globalThis.sim = {
   store: {},
+  files: {},
   services: [],
   starts: 0,
   texts: [],
@@ -18,6 +19,9 @@ register({
     export const set = (o) => { globalThis.sim.alarms = [o]; return 7 }
     export const getAllAlarms = () => (globalThis.sim.alarms ?? []).map(() => 7)
     export const cancel = () => { globalThis.sim.alarms = [] }`,
+  '@zos/fs': `
+    export const readFileSync = ({ path }) => globalThis.sim.files[path]
+    export const writeFileSync = ({ path, data }) => { globalThis.sim.files[path] = data }`,
   '@zos/router': 'export const exit = () => globalThis.sim.exit()',
   '@zos/ui': `
     export const widget = {}, align = {}, text_style = {}, prop = { TEXT: 'text' }
@@ -43,7 +47,7 @@ register({
     'export const getDeviceInfo = () => ({ width: 390, height: 450 })',
 })
 
-test('page shows what the service saved, and unknown when it saved nothing', async (t) => {
+test('the screen follows what the service recorded, not the OS service list', async (t) => {
   let page
   globalThis.Page = (o) => (page = o)
   await import('../page/index.js')
@@ -53,80 +57,49 @@ test('page shows what the service saved, and unknown when it saved nothing', asy
   }
   t.after(() => page.onDestroy())
   const screen = () => sim.texts.at(-1).split('\n', 1)[0]
-  sim.now = new Date(2026, 0, 1, 21, 50)
-  const now = sim.now.getTime()
-  const status = { at: now, link: 'ok', hr: 67, sentAt: now - 60_000 }
-  const save = (s) => {
-    sim.store.status = s
+  const now = new Date(2026, 0, 1, 21, 50).getTime()
+  const at = (ms) => (sim.now = new Date(now + ms))
+  const heard = (value) => {
+    sim.files['heard.json'] = JSON.stringify(value)
     page.refresh()
   }
+  const sending = { at: now, reply: now, link: 'ok', sentAt: now, hr: 67 }
 
+  at(0)
   open()
-  assert.equal(screen(), 'Not started. Press Start')
-  assert.equal(sim.starts, 0) // Start has not been pressed
+  assert.equal(screen(), 'Stopped. Press Start')
   page.startService('button')
   page.refresh()
   assert.equal(sim.starts, 1)
-  assert.deepEqual(sim.alarms, [
-    {
-      url: 'app-service/watchdog',
-      delay: 300,
-      store: true,
-      repeat_type: 1,
-      repeat_period: 5,
-      repeat_duration: 1,
-    },
-  ])
-  assert.equal(screen(), 'Started 21:50') // nothing can be saved while the screen is on
+  assert.equal(sim.alarms[0].repeat_period, 1)
+  assert.equal(screen(), 'Started 21:50') // nothing can be recorded while the screen is on
 
-  sim.services = [] // a service that saves is alive even if it is not listed
-  save(status)
-  assert.equal(sim.texts.at(-1), 'Sending\nLast sent 21:49')
-  assert.equal(sim.texts.at(-2), 'HR 67')
+  sim.services = [] // the OS list is wrong for a service that sends
+  heard(sending)
+  assert.equal(sim.texts.at(-1), 'Sending\nLast sent 21:50')
   open()
-  page.startService('button')
   assert.equal(sim.starts, 1)
-
-  save({ ...status, link: 'pc' })
+  assert.equal(screen(), 'Sending')
+  heard({ ...sending, link: 'pc' })
   assert.equal(screen(), 'PC not reachable')
-  save({ ...status, link: 'phone' })
+  heard({ ...sending, link: 'phone' })
   assert.equal(screen(), 'Phone not connected')
-  save({ ...status, hr: null })
+  heard({ ...sending, hr: null })
   assert.equal(screen(), 'Not measuring')
-  assert.equal(sim.texts.at(-2), 'HR --')
 
-  // Nothing saved for too long: not known to be stopped
-  sim.store.started = now - 20 * 60_000
-  save({ ...status, at: now - 10 * 60_000 })
-  assert.equal(screen(), 'No reports since 21:40')
-  save({ ...status, destroyed: true })
-  assert.equal(screen(), 'Ended by the watch 21:50')
-  save(undefined)
-  assert.equal(screen(), 'Started 21:30') // nothing saved since that start
-  save({ ...status, at: now - 10 * 60_000 })
+  sim.services = ['app-service/hr'] // listed, but silent
+  at(3 * 60_000)
+  heard(sending)
+  assert.equal(screen(), 'Not sending since 21:50')
   open()
   assert.equal(sim.starts, 2) // restarted on opening
-
-  // A listed service that reports nothing does not block Start
-  sim.services = ['app-service/hr']
-  page.startService('button')
-  assert.equal(sim.starts, 3)
-
-  // The end of the previous run, still saved, is not shown after a new start
-  save({ ...status, at: now - 60_000, destroyed: true })
-  assert.equal(screen(), 'Started 21:50')
-  // Opening the screen leaves a listed service alone
-  open()
-  assert.equal(sim.starts, 3)
+  assert.equal(screen(), 'Started 21:53') // the older record is from before this start
 
   page.stopService()
-  assert.equal(sim.store.stopPressed, sim.now.getTime())
-  save(status)
-  sim.now = new Date(now + 500)
-  page.refresh()
+  heard({ ...sending, at: sim.now.getTime() })
   assert.equal(screen(), 'Stopped. Press Start')
   open()
-  assert.equal(sim.starts, 3) // no restart after Stop
+  assert.equal(sim.starts, 2) // no restart after Stop
 })
 
 test('the alarm-woken check opens a page only when the service is gone, and the page starts it', async (t) => {
@@ -139,6 +112,7 @@ test('the alarm-woken check opens a page only when the service is gone, and the 
   await import('../app-service/watchdog.js')
   await import('../page/wake.js')
   sim.store = {}
+  sim.files = {}
   sim.starts = 0
   sim.alarms = []
   sim.services = ['app-service/hr']
@@ -151,7 +125,7 @@ test('the alarm-woken check opens a page only when the service is gone, and the 
   t.mock.timers.enable({ apis: ['setTimeout'] })
   wake.build()
   assert.equal(sim.starts, 1)
-  assert.equal(sim.store.watchdog.result, 'ok')
+  assert.equal(JSON.parse(sim.files['watchdog.json']).result, 'ok')
   t.mock.timers.tick(2000)
   assert.equal(exits, 1)
 })

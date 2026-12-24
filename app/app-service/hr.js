@@ -13,6 +13,7 @@ import {
   STOP_PRESSED_KEY,
   todayShape,
 } from '../shared/hr'
+import { writeRecord } from '../shared/record'
 import { VERSION } from '../shared/version'
 
 const logger = log.getLogger('hr-service')
@@ -42,7 +43,7 @@ AppService({
       }
     }
     this.sentAt = load(STATUS_KEY)?.sentAt
-    this.heard(this.startedAt, 0)
+    writeRecord(HEARD_KEY, { at: this.startedAt, reply: 0 })
     this.debug = !!load(DEBUG_KEY)
     // B: record until the phone says debug mode is off
     this.recording = load(DEBUG_KEY) !== false
@@ -51,13 +52,6 @@ AppService({
       this.start()
     } catch (error) {
       this.report({ hr: null, error: errorText(error) }, 'start failed')
-    }
-  },
-  heard(at, reply) {
-    try {
-      new LocalStorage().setItem(HEARD_KEY, { at, reply })
-    } catch (error) {
-      logger.log(`save failed: ${error}`)
     }
   },
   start() {
@@ -144,8 +138,6 @@ AppService({
     if (!data || data.method !== 'HR_RESULT') return
     this.pending = 0
     this.answered = true
-    const now = this.time.getTime()
-    this.heard(now, now)
     this.unsent = []
     this.prev = ''
     this.debug = !!data.debug
@@ -157,6 +149,14 @@ AppService({
     }
     this.link = data.ok ? 'ok' : 'pc'
     if (data.ok && this.hr) this.sentAt = this.time.getTime()
+    const now = this.time.getTime()
+    writeRecord(HEARD_KEY, {
+      at: now,
+      reply: now,
+      link: this.link,
+      sentAt: this.sentAt,
+      hr: this.hr,
+    })
     this.report({ step: 'replied', hr: this.hr, error: data.error })
   },
   // Only runs once the watch is already ending the service: it tells the page and the phone
