@@ -35,7 +35,7 @@ AppService({
     // start() is refused here (error 255), so have a one-shot alarm open a page that calls it.
     // A service started soon after the system ended one is ended again within a second, so wait first.
     // A silent one has not sent for 2 minutes already
-    const id = set({ url: 'page/wake', delay: stale ? 5 : 120 })
+    const id = set({ url: 'page/wake', delay: stale || heard?.idle ? 5 : 120 })
     logger.log(`asked for the page: ${id}`)
     record(() => ({
       restart: now,

@@ -42,6 +42,13 @@ const stubs = {
       }
     }`,
   '@zos/utils': 'export const log = { getLogger: () => ({ log() {} }) }',
+  '@zos/alarm': `
+    export const REPEAT_MINUTE = 1
+    export const set = (o) => { globalThis.sim.alarm = o; return 7 }
+    export const getAllAlarms = () => [7]
+    export const cancel = () => {}`,
+  '@zos/app-service':
+    'export const exit = () => (globalThis.sim.exits = (globalThis.sim.exits ?? 0) + 1)',
   '@zos/notification':
     'export const notify = (n) => globalThis.sim.notices.push(n.content)',
 }
@@ -118,7 +125,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
       if (req.url === '/hr') sources.push(JSON.parse(body))
       if (pathname === '/health' && search) checks.push(search)
       res.statusCode = ['/hr', '/health'].includes(pathname) ? 200 : 404
-      res.end('{}')
+      res.end(JSON.stringify({ vrchat: sim.vrchat }))
     })
   })
   relay.listen(0, '127.0.0.1')

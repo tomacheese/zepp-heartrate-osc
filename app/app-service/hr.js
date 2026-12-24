@@ -1,4 +1,6 @@
 import { appPlugin } from '@zeppos/zml/3.0/module/messaging/plugin/app'
+import { getAllAlarms } from '@zos/alarm'
+import { exit } from '@zos/app-service'
 import { notify } from '@zos/notification'
 import { Battery, HeartRate, Time, Wear } from '@zos/sensor'
 import { LocalStorage } from '@zos/storage'
@@ -13,6 +15,7 @@ import {
   STOP_PRESSED_KEY,
   todayShape,
 } from '../shared/hr'
+import { ACTIVE_MINUTES, IDLE_MINUTES, setAlarm } from '../shared/alarm'
 import { writeRecord } from '../shared/record'
 import { VERSION } from '../shared/version'
 
@@ -148,6 +151,7 @@ AppService({
       logger.log(`save failed: ${error}`)
     }
     this.link = data.ok ? 'ok' : 'pc'
+    const idle = data.active === false
     if (data.ok && this.hr) this.sentAt = this.time.getTime()
     const now = this.time.getTime()
     writeRecord(HEARD_KEY, {
@@ -156,8 +160,23 @@ AppService({
       link: this.link,
       sentAt: this.sentAt,
       hr: this.hr,
+      idle,
     })
     this.report({ step: 'replied', hr: this.hr, error: data.error })
+    this.pace(idle)
+  },
+  // Without VRChat, end the service and have the watchdog look again later.
+  // No alarm left means that Stop was pressed, so none is registered then
+  pace(idle) {
+    if (getAllAlarms().length === 0) return
+    if (idle) {
+      setAlarm(IDLE_MINUTES)
+      exit()
+      return
+    }
+    // Once a run is enough: the alarm may still be at the idle interval
+    if (!this.paced) setAlarm(ACTIVE_MINUTES)
+    this.paced = true
   },
   // Only runs once the watch is already ending the service: it tells the page and the phone
   onDestroy() {

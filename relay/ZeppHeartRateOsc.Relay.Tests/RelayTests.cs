@@ -53,6 +53,30 @@ public class RelayTests
         Assert.Contains("\"hr\":123", health);
     }
 
+    /// <summary>Replies say whether VRChat runs, so that the watch can pause without it.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task RepliesSayWhetherVrChatRunsAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        CancellationToken token = timeout.Token;
+        var port = FreePort();
+        var running = false;
+        await using WebApplication app = RelayApp.Create(port, "127.0.0.1", 9, vrchat: () => running);
+        await app.StartAsync(token);
+        using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+        async Task<string> PostAsync()
+        {
+            using var body = new StringContent("{\"hr\":72}", Encoding.UTF8, "application/json");
+            return await (await client.PostAsync(new Uri("/hr", UriKind.Relative), body, token)).Content.ReadAsStringAsync(token);
+        }
+
+        Assert.Contains("\"vrchat\":false", await PostAsync());
+        Assert.Contains("\"vrchat\":false", await client.GetStringAsync(new Uri("/health", UriKind.Relative), token));
+        running = true;
+        Assert.Contains("\"vrchat\":true", await PostAsync());
+    }
+
     /// <summary>The log names the run of the watch service and the minutes it was silent.</summary>
     /// <returns>A task.</returns>
     [Fact]

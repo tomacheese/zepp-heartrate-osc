@@ -51,7 +51,10 @@ Object.assign(globalThis, {
 })
 // Zepp's fetch takes one argument: { url, method, ... }
 const realFetch = fetch
-globalThis.fetch = ({ url, ...init }) => realFetch(url, init)
+globalThis.fetch = async ({ url, ...init }) => {
+  const r = await realFetch(url, init)
+  return { status: r.status, body: await r.text() }
+}
 
 let side
 globalThis.AppSideService = (o) => (side = o)

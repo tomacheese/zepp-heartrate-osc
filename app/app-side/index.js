@@ -73,11 +73,16 @@ AppSideService(
             'GET'
           )
       request.then((error) => {
+        // Send only while VRChat runs. 3 failures in a row count as not running: the PC may be off
+        const fails = error ? (this.state().fails || 0) + 1 : 0
+        const active = error ? fails < 3 : this.vrchat !== false
+        this.update({ fails })
         this.record(`${hr ? 'POST' : 'CHECK'} ${error || 'OK'}`)
         this.update({ send: { error, at: Date.now() } })
         this.call({
           method: 'HR_RESULT',
           ok: !error,
+          active,
           error,
           debug: this.isDebug(),
         })
@@ -128,7 +133,12 @@ AppSideService(
       // Zepp does not document Promise.try support for the Side Service
       // eslint-disable-next-line unicorn/prefer-promise-try
       return new Promise((resolve) => resolve(this.fetch(options)))
-        .then((r) => (r.status === 200 ? '' : `HTTP ${r.status}`))
+        .then((r) => {
+          if (r.status !== 200) return `HTTP ${r.status}`
+          const reply = typeof r.body === 'string' ? JSON.parse(r.body) : r.body
+          this.vrchat = reply?.vrchat
+          return ''
+        })
         .catch(
           // Zepp reports "Invalid Request" even when the PC simply does not answer, so include the elapsed time
           (error) =>

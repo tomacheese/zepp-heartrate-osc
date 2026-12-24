@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -19,9 +20,10 @@ internal static class RelayApp
     /// <param name="oscHost">OSC destination host.</param>
     /// <param name="oscPort">OSC destination port.</param>
     /// <param name="silence">How long without a reading before 0 is sent; 150 seconds if omitted.</param>
+    /// <param name="vrchat">Whether VRChat is running; looks for its process on this PC if omitted.</param>
     /// <returns>The application, not yet started.</returns>
     [SuppressMessage("Maintainability", "CA1506:Avoid excessive class coupling", Justification = "This method wires up the whole server.")]
-    public static WebApplication Create(int port, string oscHost, int oscPort, TimeSpan? silence = null)
+    public static WebApplication Create(int port, string oscHost, int oscPort, TimeSpan? silence = null, Func<bool>? vrchat = null)
     {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -41,10 +43,25 @@ internal static class RelayApp
         app.Lifetime.ApplicationStopped.Register(udp.Dispose);
         Reading? last = null;
 
+        // The watch only keeps sending while this says so. VRChat on another PC cannot be seen, so it counts as running.
+        Func<bool> running = vrchat ?? (() => oscHost is not ("127.0.0.1" or "localhost") || IsProcessRunning("VRChat"));
+        bool? seen = null;
+        bool VrChat()
+        {
+            var now = running();
+            if (now != seen)
+            {
+                Log(now ? "VRChat is running: the watch is asked to send" : "VRChat is not running: the watch is asked to pause");
+                seen = now;
+            }
+
+            return now;
+        }
+
         app.MapGet("/health", (HttpContext context, long? run, long? missed, long? battery) =>
         {
             Log($"health check from {context.Connection.RemoteIpAddress}{Source(run, missed, battery)}");
-            return Results.Json(new { ok = true, last });
+            return Results.Json(new { ok = true, vrchat = VrChat(), last });
         });
 
         app.MapPost("/hr", async (HttpRequest request) =>
@@ -99,7 +116,7 @@ internal static class RelayApp
             idle.Change(timeout, Timeout.InfiniteTimeSpan);
             last = new Reading(hr, ts, DateTimeOffset.UtcNow, battery);
             Log($"hr={hr} ts={ts?.ToString() ?? "-"}{Source(run, missed, battery)}");
-            return Results.Json(new { ok = true });
+            return Results.Json(new { ok = true, vrchat = VrChat() });
         });
 
         app.MapPost("/log", SaveLogAsync);
@@ -111,6 +128,16 @@ internal static class RelayApp
     /// <param name="message">Text to write.</param>
     public static void Log(string message) =>
         Console.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}");
+
+    /// <summary>Looks for a process on this PC.</summary>
+    /// <param name="name">Process name without the extension.</param>
+    /// <returns><see langword="true"/> if at least one is running.</returns>
+    private static bool IsProcessRunning(string name)
+    {
+        Process[] found = Process.GetProcessesByName(name);
+        Array.ForEach(found, process => process.Dispose());
+        return found.Length > 0;
+    }
 
     /// <summary>Reads an optional integer property; anything else is ignored.</summary>
     /// <param name="root">JSON object of the request.</param>

@@ -95,6 +95,9 @@ test('the screen follows what the service recorded, not the OS service list', as
   assert.equal(sim.starts, 2) // restarted on opening
   assert.equal(screen(), 'Started 21:53') // the older record is from before this start
 
+  heard({ ...sending, at: sim.now.getTime(), idle: true })
+  assert.equal(screen(), 'Waiting for VRChat')
+
   page.stopService()
   heard({ ...sending, at: sim.now.getTime() })
   assert.equal(screen(), 'Stopped. Press Start')

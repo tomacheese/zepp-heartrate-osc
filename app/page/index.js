@@ -1,5 +1,5 @@
 import * as hmUI from '@zos/ui'
-import { cancel, getAllAlarms, REPEAT_MINUTE, set } from '@zos/alarm'
+import { getAllAlarms } from '@zos/alarm'
 import { start, stop } from '@zos/app-service'
 import { queryPermission, requestPermission } from '@zos/app'
 import { LocalStorage } from '@zos/storage'
@@ -18,26 +18,15 @@ import {
   STOP_PRESSED_KEY,
   WATCHDOG_KEY,
 } from '../shared/hr'
+import {
+  ACTIVE_MINUTES,
+  cancelAlarms,
+  IDLE_MINUTES,
+  setAlarm,
+} from '../shared/alarm'
 import { readRecord, writeRecord } from '../shared/record'
 import { VERSION } from '../shared/version'
 
-const WATCHDOG_FILE = 'app-service/watchdog'
-const WATCHDOG_MINUTES = 1
-const cancelAlarms = () => {
-  for (const id of getAllAlarms()) cancel(id)
-}
-// One repeating alarm, which also survives a reboot
-const setAlarm = () => {
-  cancelAlarms()
-  return set({
-    url: WATCHDOG_FILE,
-    delay: WATCHDOG_MINUTES * 60,
-    store: true,
-    repeat_type: REPEAT_MINUTE,
-    repeat_period: WATCHDOG_MINUTES,
-    repeat_duration: 1,
-  })
-}
 const PERMISSIONS = ['device:os.bg_service']
 // Stop cancels the alarms, so one is left exactly while the service should run
 const wanted = () => getAllAlarms().length > 0
@@ -140,7 +129,7 @@ Page({
   // `by` reaches the service, which records who started it
   startService(by) {
     const run = () => {
-      if (!setAlarm()) hmUI.showToast({ text: 'alarm failed' })
+      if (!setAlarm(ACTIVE_MINUTES)) hmUI.showToast({ text: 'alarm failed' })
       // Leave a service alone while it reports
       if (this.isAlive()) return this.refresh()
       this.note = load(DEBUG_KEY) ? describeLastRun(load(STATUS_KEY)) : ''
@@ -186,6 +175,13 @@ Page({
   state({ last, started, alive }, measuring) {
     if (this.startError) return this.startError
     if (!wanted()) return 'Stopped. Press Start'
+    // The service ended itself and looks again every IDLE_MINUTES
+    if (
+      last?.idle &&
+      last.at >= started &&
+      this.time.getTime() - last.at <= (IDLE_MINUTES + 2) * 60_000
+    )
+      return 'Waiting for VRChat'
     if (alive) {
       if (last.link === 'phone') return 'Phone not connected'
       if (last.link === 'pc') return 'PC not reachable'
