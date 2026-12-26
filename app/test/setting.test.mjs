@@ -58,6 +58,12 @@ test('settings page', async () => {
     )
 
   const empty = render({})
+  assert.match(empty, /Stop sending/)
+  assert.ok(!empty.includes('Requested'))
+  const asked = (ended) =>
+    render({ stop: '2', state: JSON.stringify({ run: 1, ended }) })
+  assert.match(asked(), /Requested/)
+  assert.ok(!asked({ run: 1, byStop: true }).includes('Requested'))
   assert.match(empty, /This is the default/)
   assert.match(empty, /Not tested yet/)
   assert.match(empty, /Not started/)

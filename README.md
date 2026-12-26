@@ -50,8 +50,9 @@ The unverified devices are included because the [official device list](https://d
 
 ## Known limitations
 
+- While the background service runs, the watch may not open the app's screen.
 - While VRChat is not running, the watch screen lights up for a moment every 10 minutes: only a screen can start the background service again.
-- After VRChat starts, it can take up to 10 minutes until the heart rate appears.
+- After VRChat starts, it can take up to 10 minutes until the heart rate appears. Opening the watch screen checks at once.
 - The watch can end the background service at any time. It has been seen not to restart it for a night, for a reason not yet known.
 - The sensor gives no time of measurement. A removed watch is detected from its wear status; otherwise a value counts as stale only after 10 minutes without a new measurement. The relay sends `0` 150 seconds after the last value. This has not been verified on real hardware.
 - The relay speaks plain HTTP without authentication and is meant for use inside your LAN only. Anyone on the LAN can send values to it. Do not expose it to the internet.
@@ -122,11 +123,11 @@ Choose your watch. A QR code appears in the terminal. Enable developer mode in t
 
 Open "HR OSC" on the watch and press **Start**. Allow the background service when asked. You can close the screen afterwards. While the watch is measuring, the relay prints a line such as `hr=72 ts=...` every minute.
 
-Press **Stop** to end it. After Start, an alarm checks every minute and restarts the service if the watch ended it or if it has heard nothing from the phone for 2 minutes. Restarting opens the watch screen for a moment. After reinstalling the mini program, press Start.
+While the watch is sending, its screen may not open again from the app list. To end it, tap `Stop sending` in the settings of the mini program on the phone; the watch stops with its next send, within a minute. The **Stop** button on the watch does the same while its screen is open. After Start, an alarm checks every minute and restarts the service if the watch ended it or if it has heard nothing from the phone for 2 minutes. Restarting opens the watch screen for a moment. After reinstalling the mini program, press Start.
 
 ## Only while VRChat is running
 
-The relay looks for the `VRChat` process on its own PC and says so in every reply. Without it, or after 3 sends in a row could not reach the PC, the watch ends the background service and asks again every 10 minutes. With `OSC_HOST` set to another machine the relay cannot see VRChat, so it always asks the watch to send.
+The relay looks for the `VRChat` process on its own PC and says so in every reply. Without it, or after 3 sends in a row could not reach the PC, the watch ends the background service and asks again every 10 minutes, but not in the first 10 minutes after you started it. With `OSC_HOST` set to another machine the relay cannot see VRChat, so it always asks the watch to send.
 
 ## When there is no current reading
 

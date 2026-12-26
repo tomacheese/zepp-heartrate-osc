@@ -7,6 +7,7 @@ import {
   SEND_LOG_KEY,
   SHOW_LOG_KEY,
   STATE_KEY,
+  STOP_KEY,
   URL_KEY,
 } from '../shared/url'
 import {
@@ -149,6 +150,24 @@ function statusRows(state) {
   ]
 }
 
+// The watch screen cannot be opened while the service sends, so Stop is here
+function stopRows(settingsStorage, { run, ended }) {
+  const pressed = Number(settingsStorage.getItem(STOP_KEY))
+  const pending = pressed > run && !(ended && ended.run === run)
+  return [
+    actionRow(
+      Button({
+        label: 'Stop sending',
+        style: ACTION,
+        onClick: () => settingsStorage.setItem(STOP_KEY, String(Date.now())),
+      })
+    ),
+    ...(pending
+      ? [item('Stop', 'Requested', 'The watch stops within a minute')]
+      : []),
+  ]
+}
+
 function testRow(test, ping) {
   if (ping && (!test || test.id !== ping)) {
     return Date.now() - Number(ping) < 20_000
@@ -226,7 +245,10 @@ AppSettingsPage({
     ]
 
     return View({ style: { background: '#ffffff', paddingBottom: '32px' } }, [
-      group('Current status', statusRows(state)),
+      group('Current status', [
+        ...statusRows(state),
+        ...stopRows(settingsStorage, state),
+      ]),
       group('Destination (relay on the PC)', [
         row([
           text('URL'),

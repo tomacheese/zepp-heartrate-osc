@@ -7,9 +7,13 @@ import {
   PING_KEY,
   SEND_LOG_KEY,
   STATE_KEY,
+  STOP_KEY,
   URL_KEY,
 } from '../shared/url'
 import { exportText, missedMinutes } from '../shared/view'
+
+// The service is not ended for a missing VRChat this long after the person started it
+const GRACE_MS = 10 * 60_000
 
 const errorText = (e) => String((e && e.message) || JSON.stringify(e))
 
@@ -90,14 +94,18 @@ AppSideService(
       request.then((error) => {
         // Send only while VRChat runs. 3 failures in a row count as not running: the PC may be off
         const fails = error ? (this.state().fails || 0) + 1 : 0
-        const active = error ? fails < 3 : this.vrchat !== false
-        this.update({ fails, idle: !active })
+        const started = data.by !== 'alarm' && Date.now() - data.run < GRACE_MS
+        const active = started || (error ? fails < 3 : this.vrchat !== false)
+        // Only for a run that was already going when Stop was pressed: a later Start is not undone
+        const stop = Number(this.settings.getItem(STOP_KEY)) > data.run
+        this.update({ fails, idle: !active && !stop })
         this.record(`${hr ? 'POST' : 'CHECK'} ${error || 'OK'}`)
         this.update({ send: { error, at: Date.now() } })
         this.call({
           method: 'HR_RESULT',
           ok: !error,
           active,
+          stop,
           error,
           debug: this.isDebug(),
         })

@@ -15,6 +15,7 @@ import {
   STOP_PRESSED_KEY,
   WATCHDOG_KEY,
 } from '../shared/hr'
+import { cancelAlarms } from '../shared/alarm'
 import { markSent, pendingEvents } from '../shared/events'
 import { readRecord, writeRecord } from '../shared/record'
 import { VERSION } from '../shared/version'
@@ -187,7 +188,19 @@ AppService({
     })
     this.report({ step: 'replied', hr: this.hr, error: data.error })
     this.replyMs = this.time.getTime() - began
+    if (data.stop) return this.stopFromPhone()
     this.pace(idle)
+  },
+  // Stop on the settings page: the watch screen cannot be opened while the service runs.
+  // The alarms go too, or the service would be started again
+  stopFromPhone() {
+    try {
+      new LocalStorage().setItem(STOP_PRESSED_KEY, this.time.getTime())
+      cancelAlarms()
+    } catch (error) {
+      logger.log(`stop: ${error}`)
+    }
+    exit()
   },
   // What the relay logs about this run: which processing this is, and how often the watchdog has woken
   diag(extra) {

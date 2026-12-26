@@ -262,6 +262,10 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
     { at: 1, text: 'alarmtest kind=once' },
   ])
   sim.vrchat = false
+  // Just started by the person: VRChat may not be running yet
+  await ask()
+  assert.equal(sim.exits, undefined)
+  service.by = 'alarm'
   await ask()
   assert.equal(sim.alarm, undefined)
   assert.equal(sim.exits, 1)
@@ -309,4 +313,12 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
       )
     )
   )
+
+  // Stop on the settings page reaches the running service with the next reply
+  delete sim.store.stopPressed
+  service.onInit('button')
+  phone.postMessage(['stop', String(Date.now() + 60_000)])
+  await until(() => service.pending === 0)
+  assert.equal(sim.exits, 2)
+  assert.ok(sim.store.stopPressed)
 })
