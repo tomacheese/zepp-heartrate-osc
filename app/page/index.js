@@ -111,12 +111,17 @@ Page({
     // No connection to the phone from here: it can cut off the one the service sends through
     this.refresh()
     this.timer = setInterval(() => this.refresh(), 1000)
-    // Once Start was pressed, every opening registers the alarm again, and starts a silent service
-    if (wanted() && granted()) this.startService('open')
     lifecycle('page name=index ev=built')
+    // Once Start was pressed, opening the page starts a silent service. After the screen is up, and
+    // nothing at all while the service reports
+    this.opening = setTimeout(() => {
+      if (wanted() && !this.isAlive() && granted()) this.startService('open')
+      lifecycle('page name=index ev=checked')
+    }, 500)
   },
   onDestroy() {
     lifecycle('page name=index ev=destroy')
+    clearTimeout(this.opening)
     clearInterval(this.timer)
   },
   // What the service recorded, if that is recent and from the current start. The OS list is not used: it is

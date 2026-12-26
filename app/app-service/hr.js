@@ -197,7 +197,13 @@ AppService({
       ? ` wda=${Math.round((this.time.getTime() - dog.last) / 1000)}`
       : ''
     const result = dog?.result ? ` wdr=${dog.result}` : ''
-    return `n=${this.n} by=${this.by} wd=${dog?.count || 0}${woke}${result} al=${getAllAlarms().length} ${extra}`
+    // The relay drops the whole text for one other character, and a restart by the system
+    // passes a `param` the app did not choose
+    const by = String(this.by)
+      // eslint-disable-next-line unicorn/prefer-string-replace-all -- the watch's QuickJS may lack it
+      .replace(/[^\dA-Za-z-]/g, '-')
+      .slice(0, 30)
+    return `n=${this.n} by=${by} wd=${dog?.count || 0}${woke}${result} al=${getAllAlarms().length} ${extra}`
   },
   // Without VRChat, end the service: the watchdog looks again 10 minutes later.
   // Alarms are left alone here: one registered by this service was never seen to fire

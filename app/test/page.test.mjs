@@ -54,9 +54,11 @@ test('the screen follows what the service recorded, not the OS service list', as
   let page
   globalThis.Page = (o) => (page = o)
   await import('../page/index.js')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const open = () => {
     if (page.timer) page.onDestroy()
     page.build()
+    t.mock.timers.tick(500) // the start work follows the drawing
   }
   t.after(() => page.onDestroy())
   const screen = () => sim.texts.at(-1).split('\n', 1)[0]
