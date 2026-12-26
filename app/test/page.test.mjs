@@ -135,6 +135,23 @@ test('the alarm-woken check opens a page only when the service is gone, and the 
   watchdog.onInit()
   assert.deepEqual(sim.alarms, [{ url: 'page/wake', delay: 120 }])
   assert.equal(sim.starts, 0)
+  // Without VRChat the service ends itself: looked at again 10 minutes later, not every minute
+  const idleSince = (ms) => {
+    sim.files = {
+      'heard.json': JSON.stringify({
+        at: sim.now.getTime() - ms,
+        idle: true,
+      }),
+    }
+    sim.alarms = []
+    watchdog.onInit()
+    return sim.alarms
+  }
+  assert.deepEqual(idleSince(9 * 60_000), [])
+  assert.deepEqual(idleSince(10 * 60_000), [{ url: 'page/wake', delay: 5 }])
+  sim.files = {}
+  sim.alarms = []
+  watchdog.onInit()
   t.mock.timers.enable({ apis: ['setTimeout'] })
   wake.build()
   assert.equal(sim.starts, 1)

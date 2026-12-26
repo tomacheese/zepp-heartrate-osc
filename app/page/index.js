@@ -98,8 +98,8 @@ Page({
     // No connection to the phone from here: it can cut off the one the service sends through
     this.refresh()
     this.timer = setInterval(() => this.refresh(), 1000)
-    // Restart on opening the page if Start was pressed and the service has gone silent
-    if (wanted() && !this.isAlive() && granted()) this.startService('open')
+    // Once Start was pressed, every opening registers the alarm again, and starts a silent service
+    if (wanted() && granted()) this.startService('open')
   },
   onDestroy() {
     clearInterval(this.timer)
@@ -187,7 +187,6 @@ Page({
       : 'Not sending. No report yet'
   },
   refresh() {
-    const s = load(STATUS_KEY) || {}
     const now = this.time.getTime()
     const reading = readSensor(this.heartRate, this.wear, null, now)
     this.clockText.setProperty(hmUI.prop.TEXT, `${clock(now)}  v${VERSION}`)
@@ -203,8 +202,8 @@ Page({
     if (load(DEBUG_KEY)) {
       lines.push(
         `last=${reading.last} worn=${reading.worn}`,
-        `${s.at ? clock(s.at) : '--:--'} ${s.step || '-'}`,
-        s.error || this.note
+        `heard ${heard.last ? clock(heard.last.at) : '--:--'} ${heard.last?.link || '-'}`,
+        this.note
       )
       // Either field can be missing: the watchdog and the page it opens both write this record
       const dog = readRecord(WATCHDOG_KEY)

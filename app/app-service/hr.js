@@ -13,10 +13,8 @@ import {
   readSensor,
   STATUS_KEY,
   STOP_PRESSED_KEY,
-  todayShape,
   WATCHDOG_KEY,
 } from '../shared/hr'
-import { ACTIVE_MINUTES, IDLE_MINUTES, setAlarm } from '../shared/alarm'
 import { readRecord, writeRecord } from '../shared/record'
 import { VERSION } from '../shared/version'
 
@@ -39,11 +37,6 @@ AppService({
     this.time = new Time()
     this.startedAt = this.time.getTime()
     this.link = 'wait'
-    // Test build: each run draws how often it sends and how much it does each time
-    const draw = Math.floor(Math.random() * 4)
-    this.every = 1 + (draw % 2)
-    this.light = draw >= 2
-    this.mode = `${this.every}m-${this.light ? 'light' : 'full'}`
     this.n = 0
     this.tickMs = 0
     this.replyMs = 0
@@ -54,8 +47,15 @@ AppService({
         logger.log(`read failed: ${error}`)
       }
     }
-    this.sentAt = load(STATUS_KEY)?.sentAt
-    writeRecord(HEARD_KEY, { at: this.startedAt, reply: 0 })
+    const before = readRecord(HEARD_KEY)
+    this.sentAt = before?.sentAt
+    // `idle` is carried over, so that the watchdog keeps its slow pace until a reply says otherwise
+    writeRecord(HEARD_KEY, {
+      at: this.startedAt,
+      reply: 0,
+      sentAt: this.sentAt,
+      idle: before?.idle,
+    })
     this.debug = !!load(DEBUG_KEY)
     // B: record until the phone says debug mode is off
     this.recording = load(DEBUG_KEY) !== false
@@ -101,19 +101,17 @@ AppService({
       const began = this.time.getTime()
       const lastMs = this.tickMs + this.replyMs
       this.n++
-      // Taken back from the current build: getToday tells whether the reading is current.
-      // A light run has no getToday, so only a changed value counts as a new measurement
       const reading = readSensor(
-        this.light ? { getLast: () => heartRate.getLast() } : heartRate,
+        heartRate,
         wear,
         this.seen,
         this.time.getTime()
       )
       this.seen = reading.seen
       const { hr } = reading
-      if (this.recording && !this.light) {
+      if (this.recording) {
         this.keep(
-          `${trigger}: last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}, pending=${this.pending} shake=${this.zml.messaging.transport.shakeStatus}`
+          `${trigger}: last=${reading.last} worn=${reading.worn} same=${reading.age}m -> ${reading.reason}, pending=${this.pending} shake=${this.zml.messaging.transport.shakeStatus}`
         )
       }
       const silent = this.pending >= 2
@@ -149,10 +147,7 @@ AppService({
       }
       this.tickMs = this.time.getTime() - began
     }
-    let minutes = 0
-    this.time.onPerMinute(() => {
-      if (++minutes % this.every === 0) tick('minute')
-    })
+    this.time.onPerMinute(() => tick('minute'))
     tick('start')
   },
   onResult(data) {
@@ -161,13 +156,16 @@ AppService({
     this.answered = true
     this.unsent = []
     this.prev = ''
+    // Saved only when it changes: every storage write counts against how long the watch lets us run
+    if (this.debug !== !!data.debug) {
+      try {
+        new LocalStorage().setItem(DEBUG_KEY, !!data.debug)
+      } catch (error) {
+        logger.log(`save failed: ${error}`)
+      }
+    }
     this.debug = !!data.debug
     this.recording = this.debug
-    try {
-      new LocalStorage().setItem(DEBUG_KEY, !!data.debug)
-    } catch (error) {
-      logger.log(`save failed: ${error}`)
-    }
     const began = this.time.getTime()
     this.link = data.ok ? 'ok' : 'pc'
     const idle = data.active === false
@@ -188,21 +186,14 @@ AppService({
   // What the relay logs about this run: which processing this is, and how often the watchdog has woken
   diag(extra) {
     const wd = readRecord(WATCHDOG_KEY)?.count || 0
-    return `n=${this.n} mode=${this.mode} by=${this.by} wd=${wd} ${extra}`
+    return `n=${this.n} by=${this.by} wd=${wd} al=${getAllAlarms().length} ${extra}`
   },
-  // Without VRChat, end the service and have the watchdog look again later.
-  // No alarm left means that Stop was pressed, so none is registered then
+  // Without VRChat, end the service: the watchdog looks again 10 minutes later.
+  // Alarms are left alone here: one registered by this service was never seen to fire
   pace(idle) {
-    if (getAllAlarms().length === 0) return
-    if (idle) {
-      setAlarm(IDLE_MINUTES)
-      this.idled = true
-      exit()
-      return
-    }
-    // Once a run is enough: the alarm may still be at the idle interval
-    if (!this.paced) setAlarm(ACTIVE_MINUTES)
-    this.paced = true
+    if (!idle) return
+    this.idled = true
+    exit()
   },
   // Only runs once the watch is already ending the service: it tells the page and the phone
   onDestroy() {
@@ -238,8 +229,6 @@ AppService({
   },
   report(fields, notice) {
     if (fields.step) this.step = fields.step
-    // A light run writes nothing but the record the watchdog needs
-    if (!notice && this.light && !fields.destroyed) return
     const status = {
       link: this.link,
       sentAt: this.sentAt,
@@ -247,12 +236,16 @@ AppService({
       at: this.time.getTime(),
     }
     logger.log(JSON.stringify(status))
-    try {
-      new LocalStorage().setItem(STATUS_KEY, status)
-    } catch (error) {
-      logger.log(`save failed: ${error}`)
+    const news = !!notice && notice !== this.notice
+    // Saved only for the end of a run and for a new problem, not every minute
+    if (news || fields.destroyed) {
+      try {
+        new LocalStorage().setItem(STATUS_KEY, status)
+      } catch (error) {
+        logger.log(`save failed: ${error}`)
+      }
     }
-    if (!notice || notice === this.notice) return
+    if (!news) return
     this.notice = notice
     try {
       notify({ title: 'HR OSC', content: notice, actions: [] })

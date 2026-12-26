@@ -2,6 +2,7 @@ import { set } from '@zos/alarm'
 import { getAllAppServices } from '@zos/app-service'
 import { Time } from '@zos/sensor'
 import { log } from '@zos/utils'
+import { IDLE_MINUTES } from '../shared/alarm'
 import { HEARD_KEY, isStale, SERVICE_FILE, WATCHDOG_KEY } from '../shared/hr'
 import { readRecord, writeRecord } from '../shared/record'
 
@@ -26,7 +27,14 @@ AppService({
     // A silent service that got no reply since its last restart waits 10 min: the phone may be away
     let skip = false
     record((old) => {
+      // Without VRChat the check is every IDLE_MINUTES, counted from the last reply and the last request
+      const resting =
+        !running &&
+        heard?.idle &&
+        (now - heard.at < IDLE_MINUTES * 60_000 ||
+          now - old.restart < IDLE_MINUTES * 60_000)
       skip =
+        resting ||
         now - old.restart < 125_000 ||
         (stale && now - old.kicked < 600_000 && !(heard.reply > old.kicked))
       return { count: (old.count || 0) + 1, last: now }

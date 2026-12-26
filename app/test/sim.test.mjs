@@ -162,7 +162,6 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   // A lost first shake is resent after counting unanswered sends
   sim.dropShake = true
   const settle = () => new Promise((r) => setTimeout(r, 50)) // wait for the fake BLE to deliver
-  Math.random = () => 0 // the test build's 1-minute, full runs
   service.onInit('button')
   // A fresh watch does not know the debug switch yet, and records until the phone answers
   assert.match(service.unsent[0][1], / service started v0\.0\.0 by button, /)
@@ -230,7 +229,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.match(sim.notices.at(-1), /^receive error:/)
   sim.hr = 70
   sim.tick()
-  await until(() => received.includes(70) && sim.store.status.link === 'ok')
+  await until(() => received.includes(70) && service.link === 'ok')
 
   // state shown at the top of the settings page
   assert.equal(state.hr, 70)
@@ -251,22 +250,21 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   sim.tick()
   await until(() => diag.some((d) => d.includes('last=70 worn=true')))
   sim.tick()
-  await until(() => sim.store.status.step === 'replied')
+  await until(() => service.pending === 0 && service.step === 'replied')
 
-  // Without VRChat the service slows the alarm down and ends itself, and speeds it up again with it
+  // Without VRChat the service ends itself, and it never touches the alarms
   const ask = async () => {
     sim.tick()
     await until(() => service.pending === 0)
   }
   sim.vrchat = false
   await ask()
-  assert.equal(sim.alarm.repeat_period, 10)
+  assert.equal(sim.alarm, undefined)
   assert.equal(sim.exits, 1)
   assert.equal(JSON.parse(sim.files['heard.json']).idle, true)
   sim.vrchat = true
-  service.paced = false // the next run is a new service
   await ask()
-  assert.equal(sim.alarm.repeat_period, 1)
+  assert.equal(sim.alarm, undefined)
   assert.equal(sim.exits, 1)
 
   // A stop is recorded on the phone, and the next start reports how the previous run ended

@@ -1,7 +1,7 @@
 import { cancel, getAllAlarms, REPEAT_MINUTE, set } from '@zos/alarm'
 
 export const ACTIVE_MINUTES = 1
-export const IDLE_MINUTES = 10 // while VRChat is not running
+export const IDLE_MINUTES = 10 // between checks while VRChat is not running
 const WATCHDOG_FILE = 'app-service/watchdog'
 
 export const cancelAlarms = () => {

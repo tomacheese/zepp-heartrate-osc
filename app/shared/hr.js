@@ -5,8 +5,7 @@ export const STOP_PRESSED_KEY = 'stopPressed' // written by the Stop button only
 export const WATCHDOG_KEY = 'watchdog' // file: what the alarm-woken check did
 // File of the service: {at: its start or the last reply, reply: last reply from the phone, link, sentAt, hr}
 export const HEARD_KEY = 'heard'
-// Longer than the 2 minutes between sends of the slow test runs
-export const STALE_MS = 3.5 * 60_000
+export const STALE_MS = 2 * 60_000
 export const isStale = (heard, now) => !!heard && now - heard.at > STALE_MS
 export const WANTED_KEY = 'wanted' // true from Start until Stop
 export const DEBUG_KEY = 'debug' // the watch's copy of the phone's debug switch
@@ -63,31 +62,25 @@ function newestIndex(heartRate) {
 export function readSensor(heartRate, wear, seen, now) {
   const last = heartRate.getLast()
   const worn = isWorn(wear)
-  const index = newestIndex(heartRate)
-  const next =
-    !isValidHr(last) || (seen?.hr === last && seen.index === index)
-      ? seen
-      : { hr: last, index, since: now }
-  const age = next ? Math.floor((now - next.since) / 60_000) : 0
+  let next =
+    !isValidHr(last) || seen?.hr === last ? seen : { hr: last, since: now }
+  const minutes = () => (next ? Math.floor((now - next.since) / 60_000) : 0)
+  // getToday() is too heavy to read every minute: only for a value that has stayed the same,
+  // once to take a baseline and then when it is about to count as stopped
+  const unchanged = isValidHr(last) && minutes() >= MAX_UNCHANGED_MINUTES / 2
+  if (
+    unchanged &&
+    (next.index === undefined || minutes() > MAX_UNCHANGED_MINUTES)
+  ) {
+    const index = newestIndex(heartRate)
+    const moved = next.index !== undefined && index !== next.index
+    next = { hr: last, index, since: moved ? now : next.since }
+  }
+  const age = minutes()
   let reason = 'send'
   if (!worn) reason = 'skip: not worn'
   else if (!isValidHr(last)) reason = 'skip: no measurement'
   else if (age > MAX_UNCHANGED_MINUTES) reason = 'skip: value unchanged'
   const hr = reason === 'send' ? last : null
   return { last, worn, age, reason, seen: next, hr }
-}
-
-// The shape of HeartRate.getToday(), unprocessed, for the debug records only
-export function todayShape(heartRate) {
-  try {
-    const today = heartRate.getToday()
-    if (!today || !today.slice) return `today=${JSON.stringify(today)}`
-    let i = today.length - 1
-    // eslint-disable-next-line unicorn/no-computed-property-existence-check -- looks for a non-zero value
-    while (i >= 0 && !today[i]) i--
-    const nonzero = i < 0 ? 'none' : `${i}:${today[i]}`
-    return `today len=${today.length} nonzero=${nonzero} tail=${JSON.stringify(today.slice(-5))}`
-  } catch (error) {
-    return `today error: ${error}`
-  }
 }
