@@ -1,5 +1,4 @@
 import * as hmUI from '@zos/ui'
-import { cancel, getAllAlarms } from '@zos/alarm'
 import { push } from '@zos/router'
 import { start, stop } from '@zos/app-service'
 import { queryPermission, requestPermission } from '@zos/app'
@@ -19,7 +18,13 @@ import {
   STOP_PRESSED_KEY,
   WATCHDOG_KEY,
 } from '../shared/hr'
-import { cancelAlarms, IDLE_MINUTES, ownAlarms } from '../shared/alarm'
+import {
+  ACTIVE_MINUTES,
+  cancelAlarms,
+  IDLE_MINUTES,
+  ownAlarms,
+  setAlarm,
+} from '../shared/alarm'
 import { lifecycle } from '../shared/events'
 import { readRecord, writeRecord } from '../shared/record'
 import { VERSION } from '../shared/version'
@@ -110,7 +115,7 @@ Page({
     // Once Start was pressed, opening the page starts a silent service. After the screen is up, and
     // nothing at all while the service reports
     this.opening = setTimeout(() => {
-      if (wanted() && !this.isAlive() && granted()) this.startService('open')
+      // Test build B: opening the page starts nothing
       lifecycle('page name=index ev=checked')
     }, 500)
   },
@@ -136,8 +141,7 @@ Page({
   // `by` reaches the service, which records who started it
   startService(by) {
     const run = () => {
-      // Test build A: no alarm is registered, and any left over is cancelled
-      for (const id of getAllAlarms()) cancel(id)
+      if (!setAlarm(ACTIVE_MINUTES)) hmUI.showToast({ text: 'alarm failed' })
       // Leave a service alone while it reports
       if (this.isAlive()) return this.refresh()
       this.note = load(DEBUG_KEY) ? describeLastRun(load(STATUS_KEY)) : ''
