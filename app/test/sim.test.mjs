@@ -257,6 +257,10 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
     sim.tick()
     await until(() => service.pending === 0)
   }
+  // Events the watch kept in files reach the relay, one line each
+  sim.files['log-once.json'] = JSON.stringify([
+    { at: 1, text: 'alarmtest kind=once' },
+  ])
   sim.vrchat = false
   await ask()
   assert.equal(sim.alarm, undefined)
@@ -266,6 +270,11 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   await ask()
   assert.equal(sim.alarm, undefined)
   assert.equal(sim.exits, 1)
+
+  await until(() =>
+    checks.some((c) => c.includes('alarmtest%20kind%3Donce%20by%3Dservice'))
+  )
+  assert.equal(sim.files['log-sent.json'], '1')
 
   // A stop is recorded on the phone, and the next start reports how the previous run ended
   service.onDestroy()

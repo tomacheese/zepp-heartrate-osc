@@ -10,11 +10,16 @@ import {
   STARTED_KEY,
   WATCHDOG_KEY,
 } from '../shared/hr'
+import { lifecycle } from '../shared/events'
 import { readRecord, writeRecord } from '../shared/record'
 
 // Opened by the watchdog's alarm when the service is gone or silent: only a page is able to start it again
 Page({
+  onDestroy() {
+    lifecycle('page name=wake ev=destroy')
+  },
   build() {
+    lifecycle('page name=wake ev=built')
     const { width, height } = getDeviceInfo()
     const text = hmUI.createWidget(hmUI.widget.TEXT, {
       x: 0,

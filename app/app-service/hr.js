@@ -15,6 +15,7 @@ import {
   STOP_PRESSED_KEY,
   WATCHDOG_KEY,
 } from '../shared/hr'
+import { markSent, pendingEvents } from '../shared/events'
 import { readRecord, writeRecord } from '../shared/record'
 import { VERSION } from '../shared/version'
 
@@ -125,6 +126,9 @@ AppService({
       )
       this.hr = hr
       this.pending++
+      const events = pendingEvents()
+      // eslint-disable-next-line unicorn/prefer-at -- the watch's QuickJS may lack at()
+      this.sentEvents = events[events.length - 1]?.at
       const failed = (e) => this.report({ hr, error: errorText(e) })
       try {
         this.zml.messaging
@@ -138,6 +142,7 @@ AppService({
             diag: this.diag(`ms=${lastMs}`),
             prev: this.prev,
             logs: this.unsent,
+            events,
           })
           .catch(failed)
         // A step left at 'calling' means the service stopped inside call()
@@ -170,6 +175,7 @@ AppService({
     this.link = data.ok ? 'ok' : 'pc'
     const idle = data.active === false
     if (data.ok && this.hr) this.sentAt = this.time.getTime()
+    if (data.ok && this.sentEvents) markSent(this.sentEvents)
     const now = this.time.getTime()
     writeRecord(HEARD_KEY, {
       at: now,

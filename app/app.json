@@ -31,10 +31,20 @@
     "bip6": {
       "module": {
         "page": {
-          "pages": ["page/index", "page/wake"]
+          "pages": [
+            "page/index",
+            "page/wake",
+            "page/alarm-test",
+            "page/alarm-fired"
+          ]
         },
         "app-service": {
-          "services": ["app-service/hr", "app-service/watchdog"]
+          "services": [
+            "app-service/hr",
+            "app-service/watchdog",
+            "app-service/alarm-once",
+            "app-service/alarm-repeat"
+          ]
         },
         "app-side": {
           "path": "app-side/index"
@@ -62,10 +72,20 @@
     "round": {
       "module": {
         "page": {
-          "pages": ["page/index", "page/wake"]
+          "pages": [
+            "page/index",
+            "page/wake",
+            "page/alarm-test",
+            "page/alarm-fired"
+          ]
         },
         "app-service": {
-          "services": ["app-service/hr", "app-service/watchdog"]
+          "services": [
+            "app-service/hr",
+            "app-service/watchdog",
+            "app-service/alarm-once",
+            "app-service/alarm-repeat"
+          ]
         },
         "app-side": {
           "path": "app-side/index"
@@ -301,10 +321,20 @@
     "square": {
       "module": {
         "page": {
-          "pages": ["page/index", "page/wake"]
+          "pages": [
+            "page/index",
+            "page/wake",
+            "page/alarm-test",
+            "page/alarm-fired"
+          ]
         },
         "app-service": {
-          "services": ["app-service/hr", "app-service/watchdog"]
+          "services": [
+            "app-service/hr",
+            "app-service/watchdog",
+            "app-service/alarm-once",
+            "app-service/alarm-repeat"
+          ]
         },
         "app-side": {
           "path": "app-side/index"

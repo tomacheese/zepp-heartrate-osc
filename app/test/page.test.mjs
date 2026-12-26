@@ -22,7 +22,8 @@ register({
   '@zos/fs': `
     export const readFileSync = ({ path }) => globalThis.sim.files[path]
     export const writeFileSync = ({ path, data }) => { globalThis.sim.files[path] = data }`,
-  '@zos/router': 'export const exit = () => globalThis.sim.exit()',
+  '@zos/router':
+    'export const exit = () => globalThis.sim.exit()\nexport const push = () => {}',
   '@zos/ui': `
     export const widget = {}, align = {}, text_style = {}, prop = { TEXT: 'text' }
     export const createWidget = () => ({ setProperty: (_, v) => globalThis.sim.texts.push(v) })

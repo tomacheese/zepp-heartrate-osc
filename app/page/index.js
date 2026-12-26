@@ -1,5 +1,5 @@
 import * as hmUI from '@zos/ui'
-import { getAllAlarms } from '@zos/alarm'
+import { push } from '@zos/router'
 import { start, stop } from '@zos/app-service'
 import { queryPermission, requestPermission } from '@zos/app'
 import { LocalStorage } from '@zos/storage'
@@ -22,14 +22,16 @@ import {
   ACTIVE_MINUTES,
   cancelAlarms,
   IDLE_MINUTES,
+  ownAlarms,
   setAlarm,
 } from '../shared/alarm'
+import { lifecycle } from '../shared/events'
 import { readRecord, writeRecord } from '../shared/record'
 import { VERSION } from '../shared/version'
 
 const PERMISSIONS = ['device:os.bg_service']
 // Stop cancels the alarms, so one is left exactly while the service should run
-const wanted = () => getAllAlarms().length > 0
+const wanted = () => ownAlarms().length > 0
 const granted = () => queryPermission({ permissions: PERMISSIONS })[0] === 2
 // The page and the service both write, and an instance caches the file, so create a new LocalStorage each time
 const load = (key) => new LocalStorage().getItem(key)
@@ -72,6 +74,9 @@ const button = (y, label, color, onClick) => ({
 })
 
 Page({
+  onInit() {
+    lifecycle('page name=index ev=init')
+  },
   build() {
     // The system status bar puts the time in the rounded corner, where it is cut off: draw it in the middle
     hmUI.setStatusBarVisible?.(false)
@@ -82,10 +87,18 @@ Page({
       hmUI.widget.BUTTON,
       button(278, 'Start', 0x1a_7f_37, () => this.startService('button'))
     )
-    hmUI.createWidget(
-      hmUI.widget.BUTTON,
-      button(358, 'Stop', 0x9a_2b_2b, () => this.stopService())
-    )
+    hmUI.createWidget(hmUI.widget.BUTTON, {
+      ...button(358, 'Stop', 0x9a_2b_2b, () => this.stopService()),
+      w: px(135),
+    })
+    // Test build only
+    hmUI.createWidget(hmUI.widget.BUTTON, {
+      ...button(358, 'Test', 0x1a_4f_7f, () =>
+        push({ url: 'page/alarm-test' })
+      ),
+      x: left + px(200),
+      w: px(135),
+    })
     this.heartRate = new HeartRate()
     this.time = new Time()
     try {
@@ -100,8 +113,10 @@ Page({
     this.timer = setInterval(() => this.refresh(), 1000)
     // Once Start was pressed, every opening registers the alarm again, and starts a silent service
     if (wanted() && granted()) this.startService('open')
+    lifecycle('page name=index ev=built')
   },
   onDestroy() {
+    lifecycle('page name=index ev=destroy')
     clearInterval(this.timer)
   },
   // What the service recorded, if that is recent and from the current start. The OS list is not used: it is
