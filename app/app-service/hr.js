@@ -185,8 +185,13 @@ AppService({
   },
   // What the relay logs about this run: which processing this is, and how often the watchdog has woken
   diag(extra) {
-    const wd = readRecord(WATCHDOG_KEY)?.count || 0
-    return `n=${this.n} by=${this.by} wd=${wd} al=${getAllAlarms().length} ${extra}`
+    const dog = readRecord(WATCHDOG_KEY)
+    // wdr: how the watchdog's last restart went. wda: seconds since it last woke
+    const woke = dog?.last
+      ? ` wda=${Math.round((this.time.getTime() - dog.last) / 1000)}`
+      : ''
+    const result = dog?.result ? ` wdr=${dog.result}` : ''
+    return `n=${this.n} by=${this.by} wd=${dog?.count || 0}${woke}${result} al=${getAllAlarms().length} ${extra}`
   },
   // Without VRChat, end the service: the watchdog looks again 10 minutes later.
   // Alarms are left alone here: one registered by this service was never seen to fire
@@ -202,7 +207,9 @@ AppService({
     try {
       const pressedAt = new LocalStorage().getItem(STOP_PRESSED_KEY)
       const byStop = this.time.getTime() - pressedAt < 10_000
-      let end = byStop ? 'stop' : 'watch'
+      const { wakeStop } = readRecord(WATCHDOG_KEY) || {}
+      let end = this.time.getTime() - wakeStop < 10_000 ? 'wake' : 'watch'
+      if (byStop) end = 'stop'
       if (this.idled) end = 'idle'
       this.zml.messaging.transport.sendJson({
         json: {

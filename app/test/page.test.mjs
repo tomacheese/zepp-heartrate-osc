@@ -30,7 +30,9 @@ register({
   '@zos/app-service': `
     export const getAllAppServices = () => globalThis.sim.services
     export const start = ({ file, complete_func }) => { globalThis.sim.starts++; globalThis.sim.services = [file]; complete_func({ result: true }); return 0 }
-    export const stop = ({ complete_func }) => { globalThis.sim.services = []; complete_func?.({ result: true }) }`,
+    export const stop = ({ complete_func }) => {
+      if (globalThis.sim.stopError) return globalThis.sim.stopError
+      globalThis.sim.services = []; complete_func?.({ result: true }); return 0 }`,
   '@zos/app':
     'export const queryPermission = () => [2]\nexport const requestPermission = () => {}',
   '@zos/storage': `
@@ -158,4 +160,19 @@ test('the alarm-woken check opens a page only when the service is gone, and the 
   assert.equal(JSON.parse(sim.files['watchdog.json']).result, 'ok')
   t.mock.timers.tick(2000)
   assert.equal(exits, 1)
+
+  // A service that is listed but silent is stopped and started, also when the stop is refused
+  for (const [stopError, starts] of [
+    [0, 2],
+    [1, 3],
+  ]) {
+    sim.stopError = stopError
+    sim.files = {
+      'heard.json': JSON.stringify({ at: sim.now.getTime() - 10 * 60_000 }),
+    }
+    sim.services = ['app-service/hr']
+    wake.build()
+    assert.equal(sim.starts, starts)
+    assert.ok(JSON.parse(sim.files['watchdog.json']).wakeStop)
+  }
 })

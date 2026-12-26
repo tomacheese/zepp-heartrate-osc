@@ -53,8 +53,13 @@ Page({
     if (!running) return restart()
     const heard = readRecord(HEARD_KEY)
     if (!isStale(heard, new Time().getTime())) return finish('not needed', 1000)
-    // If the callback never comes, the watchdog finds the service gone and asks again
+    // Lets the service record that this page ended it, not the watch
+    writeRecord(WATCHDOG_KEY, {
+      ...readRecord(WATCHDOG_KEY),
+      wakeStop: new Time().getTime(),
+    })
+    // The OS list can name a service that is gone, and stopping it is refused: start in any case
     const code = stop({ file: SERVICE_FILE, complete_func: restart })
-    if (code !== 0) finish(`stop error ${code}`, 10_000)
+    if (code !== 0) restart()
   },
 })
