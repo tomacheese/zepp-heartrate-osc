@@ -97,7 +97,11 @@ test('the screen follows what the service recorded, not the OS service list', as
   heard(sending)
   assert.equal(screen(), 'Not sending since 21:50')
   open()
-  assert.equal(sim.starts, 2) // restarted on opening
+  assert.equal(sim.starts, 1) // opening starts nothing, also for a silent service
+  assert.equal(screen(), 'Not sending since 21:50')
+  page.startService('button')
+  page.refresh()
+  assert.equal(sim.starts, 2)
   assert.equal(screen(), 'Started 21:54') // the older record is from before this start
 
   heard({ ...sending, at: sim.now.getTime(), idle: true })

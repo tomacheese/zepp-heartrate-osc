@@ -112,10 +112,8 @@ Page({
     this.refresh()
     this.timer = setInterval(() => this.refresh(), 1000)
     lifecycle('page name=index ev=built')
-    // Once Start was pressed, opening the page starts a silent service. After the screen is up, and
-    // nothing at all while the service reports
+    // Opening the page starts nothing: with that call here, the app stopped opening after Start
     this.opening = setTimeout(() => {
-      // Test build B: opening the page starts nothing
       lifecycle('page name=index ev=checked')
     }, 500)
   },
