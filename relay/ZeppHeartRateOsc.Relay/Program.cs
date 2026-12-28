@@ -14,7 +14,14 @@ internal static class Program
         var oscHost = Environment.GetEnvironmentVariable("OSC_HOST") is { Length: > 0 } host ? host : "127.0.0.1";
         var oscPort = Setting("OSC_PORT", 9000);
 
-        WebApplication app = RelayApp.Create(port, oscHost, oscPort);
+        var lostAfter = TimeSpan.FromMinutes(Math.Max(1, Setting("LOST_MINUTES", 25)));
+        var webhook = Environment.GetEnvironmentVariable("ALERT_WEBHOOK");
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        Func<string, Task>? alert = Uri.TryCreate(webhook, UriKind.Absolute, out Uri? target)
+            ? message => PostAlertAsync(http, target, message)
+            : null;
+
+        WebApplication app = RelayApp.Create(port, oscHost, oscPort, lostAfter: lostAfter, alert: alert);
         try
         {
             await app.StartAsync().ConfigureAwait(false);
@@ -41,6 +48,28 @@ internal static class Program
 
         await app.WaitForShutdownAsync().ConfigureAwait(false);
         return 0;
+    }
+
+    /// <summary>Posts an alert to a webhook; a failure is only logged.</summary>
+    /// <param name="http">HTTP client.</param>
+    /// <param name="target">Webhook URL.</param>
+    /// <param name="message">Text of the alert.</param>
+    /// <returns>A task.</returns>
+    private static async Task PostAlertAsync(HttpClient http, Uri target, string message)
+    {
+        try
+        {
+            // Discord reads `content`, Slack reads `text`
+            using HttpResponseMessage response = await http.PostAsJsonAsync(target, new { content = message, text = message }).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                RelayApp.Log($"alert not delivered: HTTP {(int)response.StatusCode}");
+            }
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            RelayApp.Log($"alert not delivered: {exception.Message}");
+        }
     }
 
     /// <summary>Reads an integer setting from the environment.</summary>

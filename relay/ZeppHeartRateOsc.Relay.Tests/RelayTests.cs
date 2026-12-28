@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
 
 namespace ZeppHeartRateOsc.Relay.Tests;
@@ -133,6 +134,26 @@ public class RelayTests
 
         Assert.Equal(72, BinaryPrimitives.ReadInt32BigEndian((await udp.ReceiveAsync(token)).Buffer.AsSpan(28)));
         Assert.Equal(0, BinaryPrimitives.ReadInt32BigEndian((await udp.ReceiveAsync(token)).Buffer.AsSpan(28)));
+    }
+
+    /// <summary>A silent watch is reported once, and so is its return; the phone's connection test is not the watch.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task LostWatchIsReportedAndSoIsItsReturnAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        CancellationToken token = timeout.Token;
+        var port = FreePort();
+        var alerts = Channel.CreateUnbounded<string>();
+        await using WebApplication app = RelayApp.Create(port, "127.0.0.1", 9, lostAfter: TimeSpan.FromMilliseconds(200), alert: message => alerts.Writer.WriteAsync(message).AsTask());
+        await app.StartAsync(token);
+        using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+
+        Assert.StartsWith("ALERT", await alerts.Reader.ReadAsync(token), StringComparison.Ordinal);
+        _ = await client.GetStringAsync(new Uri("/health", UriKind.Relative), token);
+        Assert.False(alerts.Reader.TryRead(out _));
+        _ = await client.GetStringAsync(new Uri("/health?run=1", UriKind.Relative), token);
+        Assert.StartsWith("RECOVERED", await alerts.Reader.ReadAsync(token), StringComparison.Ordinal);
     }
 
     /// <summary>Debug records larger than a reading are saved next to the relay.</summary>

@@ -21,9 +21,11 @@ internal static class RelayApp
     /// <param name="oscPort">OSC destination port.</param>
     /// <param name="silence">How long without a reading before 0 is sent; 150 seconds if omitted.</param>
     /// <param name="vrchat">Whether VRChat is running; looks for its process on this PC if omitted.</param>
+    /// <param name="lostAfter">How long without any message from the watch before it counts as lost; 25 minutes if omitted.</param>
+    /// <param name="alert">Told once when the watch is lost and once when it is back.</param>
     /// <returns>The application, not yet started.</returns>
     [SuppressMessage("Maintainability", "CA1506:Avoid excessive class coupling", Justification = "This method wires up the whole server.")]
-    public static WebApplication Create(int port, string oscHost, int oscPort, TimeSpan? silence = null, Func<bool>? vrchat = null)
+    public static WebApplication Create(int port, string oscHost, int oscPort, TimeSpan? silence = null, Func<bool>? vrchat = null, TimeSpan? lostAfter = null, Func<string, Task>? alert = null)
     {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -43,6 +45,32 @@ internal static class RelayApp
         app.Lifetime.ApplicationStopped.Register(udp.Dispose);
         Reading? last = null;
 
+        // Without VRChat the watch reports only every 10 minutes, so it takes much longer to call it lost.
+        TimeSpan patience = lostAfter ?? TimeSpan.FromMinutes(25);
+        var isLost = false;
+        void Tell(string message)
+        {
+            Log(message);
+            _ = alert?.Invoke(message);
+        }
+
+        var watchdog = new Timer(_ =>
+        {
+            isLost = true;
+            Tell($"ALERT: nothing from the watch for {patience.TotalMinutes:0.##} minutes");
+        });
+        app.Lifetime.ApplicationStarted.Register(() => watchdog.Change(patience, Timeout.InfiniteTimeSpan));
+        app.Lifetime.ApplicationStopping.Register(watchdog.Dispose);
+        void Contact()
+        {
+            watchdog.Change(patience, Timeout.InfiniteTimeSpan);
+            if (isLost)
+            {
+                isLost = false;
+                Tell("RECOVERED: the watch is sending again");
+            }
+        }
+
         // The watch only keeps sending while this says so. VRChat on another PC cannot be seen, so it counts as running.
         Func<bool> running = vrchat ?? (() => oscHost is not ("127.0.0.1" or "localhost") || IsProcessRunning("VRChat"));
         bool? seen = null;
@@ -60,6 +88,12 @@ internal static class RelayApp
 
         app.MapGet("/health", (HttpContext context, long? run, long? missed, long? battery, string? diag) =>
         {
+            // A check without `run` is the connection test on the phone, not the watch
+            if (run is not null)
+            {
+                Contact();
+            }
+
             Log($"health check from {context.Connection.RemoteIpAddress}{Source(run, missed, battery)}{Diag(diag)}");
             return Results.Json(new { ok = true, vrchat = VrChat(), last });
         });
@@ -116,6 +150,7 @@ internal static class RelayApp
             }
 
             idle.Change(timeout, Timeout.InfiniteTimeSpan);
+            Contact();
             last = new Reading(hr, ts, DateTimeOffset.UtcNow, battery);
             Log($"hr={hr} ts={ts?.ToString() ?? "-"}{Source(run, missed, battery)}{Diag(diag)}");
             return Results.Json(new { ok = true, vrchat = VrChat() });
