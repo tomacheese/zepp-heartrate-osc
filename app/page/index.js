@@ -1,5 +1,4 @@
 import * as hmUI from '@zos/ui'
-import { push } from '@zos/router'
 import { start, stop } from '@zos/app-service'
 import { queryPermission, requestPermission } from '@zos/app'
 import { LocalStorage } from '@zos/storage'
@@ -25,7 +24,6 @@ import {
   ownAlarms,
   setAlarm,
 } from '../shared/alarm'
-import { lifecycle } from '../shared/events'
 import { readRecord, writeRecord } from '../shared/record'
 import { VERSION } from '../shared/version'
 
@@ -74,9 +72,6 @@ const button = (y, label, color, onClick) => ({
 })
 
 Page({
-  onInit() {
-    lifecycle('page name=index ev=init')
-  },
   build() {
     // The system status bar puts the time in the rounded corner, where it is cut off: draw it in the middle
     hmUI.setStatusBarVisible?.(false)
@@ -87,18 +82,10 @@ Page({
       hmUI.widget.BUTTON,
       button(278, 'Start', 0x1a_7f_37, () => this.startService('button'))
     )
-    hmUI.createWidget(hmUI.widget.BUTTON, {
-      ...button(358, 'Stop', 0x9a_2b_2b, () => this.stopService()),
-      w: px(135),
-    })
-    // Test build only
-    hmUI.createWidget(hmUI.widget.BUTTON, {
-      ...button(358, 'Test', 0x1a_4f_7f, () =>
-        push({ url: 'page/alarm-test' })
-      ),
-      x: left + px(200),
-      w: px(135),
-    })
+    hmUI.createWidget(
+      hmUI.widget.BUTTON,
+      button(358, 'Stop', 0x9a_2b_2b, () => this.stopService())
+    )
     this.heartRate = new HeartRate()
     this.time = new Time()
     try {
@@ -111,16 +98,13 @@ Page({
     // No connection to the phone from here: it can cut off the one the service sends through
     this.refresh()
     this.timer = setInterval(() => this.refresh(), 1000)
-    lifecycle('page name=index ev=built')
     // Once Start was pressed, opening the page starts a silent service. After the screen is up, and
     // nothing at all while the service reports
     this.opening = setTimeout(() => {
       if (wanted() && !this.isAlive() && granted()) this.startService('open')
-      lifecycle('page name=index ev=checked')
     }, 500)
   },
   onDestroy() {
-    lifecycle('page name=index ev=destroy')
     clearTimeout(this.opening)
     clearInterval(this.timer)
   },

@@ -113,11 +113,11 @@ function watchStatus({ watchAt, run, ended, idle, measuring, send }) {
       ? ['Stopped', `Stop was pressed. ${last}`]
       : [
           'Ended by the watch',
-          `It restarts by itself within a few minutes. ${last}`,
+          `If it does not come back within a few minutes, open the app on the watch. ${last}`,
         ]
   }
-  // The watch reports every minute, so more than 3 minutes of silence means it is disconnected
-  if (Date.now() - watchAt > 3 * 60 * 1000) {
+  // With a reading the watch reports every minute, without one only every 10 minutes
+  if (Date.now() - watchAt > (measuring === false ? 12 : 3) * 60 * 1000) {
     return [
       'Lost contact',
       `${last}. Check Bluetooth. If it does not come back, press Start on the watch`,
@@ -150,7 +150,7 @@ function statusRows(state) {
   ]
 }
 
-// The watch screen cannot be opened while the service sends, so Stop is here
+// Stop without reaching for the watch
 function stopRows(settingsStorage, { run, ended }) {
   const pressed = Number(settingsStorage.getItem(STOP_KEY))
   const pending = pressed > run && !(ended && ended.run === run)
@@ -163,7 +163,13 @@ function stopRows(settingsStorage, { run, ended }) {
       })
     ),
     ...(pending
-      ? [item('Stop', 'Requested', 'The watch stops within a minute')]
+      ? [
+          item(
+            'Stop',
+            'Requested',
+            'The watch stops within a minute, or within 10 while there is nothing to send'
+          ),
+        ]
       : []),
   ]
 }

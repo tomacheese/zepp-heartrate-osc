@@ -1,15 +1,14 @@
 import { cancel, getAllAlarms, REPEAT_MINUTE, set } from '@zos/alarm'
-import { releaseTestId, testIds } from './alarm-test'
 
-export const ACTIVE_MINUTES = 1
+// Minutes until the alarm fires unless the service moves it on. Every firing wakes the screen, also while
+// the service runs, so a running service sets it again every few minutes
+export const ACTIVE_MINUTES = 3
 export const IDLE_MINUTES = 10 // between checks while VRChat is not running
-const WATCHDOG_FILE = 'app-service/watchdog'
+// A page, not a service: on the Bip 6 (firmware 4.6.0.3) an alarm was never seen to run a service.
+// The running service keeps moving the alarm ahead, so the page opens only once the service is gone
+const WATCHDOG_FILE = 'page/wake'
 
-// The alarm test's alarms are not the app's: they neither mean Start nor go away with Stop
-export const ownAlarms = () => {
-  const test = testIds()
-  return getAllAlarms().filter((id) => !test.includes(id))
-}
+export const ownAlarms = () => getAllAlarms()
 
 export const cancelAlarms = () => {
   for (const id of ownAlarms()) cancel(id)
@@ -26,6 +25,5 @@ export const setAlarm = (minutes) => {
     repeat_period: minutes,
     repeat_duration: 1,
   })
-  releaseTestId(id)
   return id
 }

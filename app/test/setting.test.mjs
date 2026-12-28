@@ -146,7 +146,7 @@ test('the watch row tells waiting for VRChat apart from an end', async () => {
     )
   const ended = { watchAt: Date.now(), run: 1, ended: { run: 1 } }
   assert.match(render({ ...ended, idle: true }), /Waiting for VRChat/)
-  assert.match(render(ended), /It restarts by itself/)
+  assert.match(render(ended), /open the app on the watch/)
 })
 
 test('missedMinutes counts the silent minutes of the same run', () => {

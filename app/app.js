@@ -1,10 +1,6 @@
-import { lifecycle } from './shared/events'
-
 App({
-  onCreate() {
-    lifecycle('app ev=create')
-  },
-  onDestroy() {
-    lifecycle('app ev=destroy')
+  // Every launch passes here, so a wake that fails later still shows in the logs
+  onCreate(param = '') {
+    console.log(`app create ${param}`)
   },
 })

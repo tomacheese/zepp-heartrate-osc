@@ -48,6 +48,8 @@ const stubs = {
     export const cancel = () => {}`,
   '@zos/app-service':
     'export const exit = () => (globalThis.sim.exits = (globalThis.sim.exits ?? 0) + 1)',
+  '@zos/ble':
+    'export const connectStatus = () => globalThis.sim.connected ?? true',
   '@zos/notification':
     'export const notify = (n) => globalThis.sim.notices.push(n.content)',
 }
@@ -198,6 +200,11 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
     await until(() => state.measuring === false && service.pending === 0)
     assert.equal(received.length, sent)
     assert.equal(service.link, 'ok') // the PC is still checked
+    // Nothing new to say: the next minute is not sent
+    if ((service.n + 1) % 10 !== 0) {
+      sim.tick()
+      assert.equal(service.pending, 0)
+    }
     sim.worn = 1
     sim.offset = 0
     sim.hr = 89
@@ -252,33 +259,35 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   sim.tick()
   await until(() => service.pending === 0 && service.step === 'replied')
 
-  // Without VRChat the service ends itself, and it never touches the alarms
+  // Without VRChat the service keeps running and asks only every 10th minute
   const ask = async () => {
     sim.tick()
     await until(() => service.pending === 0)
   }
-  // Events the watch kept in files reach the relay, one line each
-  sim.files['log-once.json'] = JSON.stringify([
-    { at: 1, text: 'alarmtest kind=once' },
-  ])
   sim.vrchat = false
-  // Just started by the person: VRChat may not be running yet
-  await ask()
-  assert.equal(sim.exits, undefined)
   service.by = 'alarm'
   await ask()
-  assert.equal(sim.alarm, undefined)
-  assert.equal(sim.exits, 1)
+  assert.equal(service.idle, true)
+  const posted = received.length
+  while ((service.n + 1) % 10 !== 0) await ask()
+  assert.equal(received.length, posted)
   assert.equal(JSON.parse(sim.files['heard.json']).idle, true)
   sim.vrchat = true
-  await ask()
-  assert.equal(sim.alarm, undefined)
-  assert.equal(sim.exits, 1)
+  await ask() // the 10th minute
+  assert.equal(service.idle, false)
+  assert.equal(sim.exits, undefined)
+  // The alarm is moved ahead while the service runs
+  assert.equal(sim.alarm.delay, 3 * 60)
 
-  await until(() =>
-    checks.some((c) => c.includes('alarmtest%20kind%3Donce%20by%3Dservice'))
-  )
-  assert.equal(sim.files['log-sent.json'], '1')
+  // Nothing is sent while the phone is disconnected
+  sim.connected = false
+  const before = received.length
+  sim.tick()
+  assert.equal(service.pending, 0)
+  assert.equal(service.link, 'phone')
+  assert.equal(received.length, before)
+  sim.connected = true
+  await ask()
 
   // A stop is recorded on the phone, and the next start reports how the previous run ended
   service.onDestroy()
@@ -319,6 +328,6 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   service.onInit('button')
   phone.postMessage(['stop', String(Date.now() + 60_000)])
   await until(() => service.pending === 0)
-  assert.equal(sim.exits, 2)
+  assert.equal(sim.exits, 1)
   assert.ok(sim.store.stopPressed)
 })

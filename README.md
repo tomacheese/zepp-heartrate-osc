@@ -50,10 +50,9 @@ The unverified devices are included because the [official device list](https://d
 
 ## Known limitations
 
-- While the background service runs, the watch may not open the app's screen.
-- While VRChat is not running, the watch screen lights up for a moment every 10 minutes: only a screen can start the background service again.
-- After VRChat starts, it can take up to 10 minutes until the heart rate appears. Opening the watch screen checks at once.
-- The watch can end the background service at any time. It has been seen not to restart it for a night, for a reason not yet known.
+- With the placeholder `appId`, the watch did not open the app's screen while the background service ran. Use your own (step 3 of the setup).
+- After VRChat starts, it can take up to 10 minutes until the heart rate appears.
+- The watch can end the background service at any time. The alarm then starts it again within about 3 minutes; the screen lights up while it does.
 - The sensor gives no time of measurement. A removed watch is detected from its wear status; otherwise a value counts as stale only after 10 minutes without a new measurement. The relay sends `0` 150 seconds after the last value. This has not been verified on real hardware.
 - The relay speaks plain HTTP without authentication and is meant for use inside your LAN only. Anyone on the LAN can send values to it. Do not expose it to the internet.
 
@@ -63,11 +62,13 @@ The unverified devices are included because the [official device list](https://d
 
 Download `ZeppHeartRateOsc.Relay.zip` from the Releases page and run `ZeppHeartRateOsc.Relay.exe`. It is a self-contained single file, so no .NET installation is needed. The relay prints the URL candidates to enter on the phone.
 
-| Environment variable | Default     | Meaning              |
-| -------------------- | ----------- | -------------------- |
-| `PORT`               | `8787`      | HTTP port            |
-| `OSC_HOST`           | `127.0.0.1` | OSC destination host |
-| `OSC_PORT`           | `9000`      | OSC destination port |
+| Environment variable | Default     | Meaning                                                                    |
+| -------------------- | ----------- | -------------------------------------------------------------------------- |
+| `PORT`               | `8787`      | HTTP port                                                                  |
+| `OSC_HOST`           | `127.0.0.1` | OSC destination host                                                       |
+| `OSC_PORT`           | `9000`      | OSC destination port                                                       |
+| `ALERT_WEBHOOK`      |             | URL told when the watch goes silent and when it is back (Discord or Slack) |
+| `LOST_MINUTES`       | `25`        | Silence before the alert                                                   |
 
 Stop other software that sends the same `HR` parameter, otherwise the values get mixed.
 
@@ -95,7 +96,7 @@ If it does not open on Windows:
 
 ### 3. Use your own appId
 
-`app/app.json` contains a placeholder `appId`. Replace it with your own:
+`app/app.json` contains a placeholder `appId`. Replace it with your own; with the placeholder, the app could not be opened on a Bip 6 while it was sending:
 
 1. Sign in to the [Zepp developer console](https://console.zepp.com/) and create a mini program.
 2. Copy the appId that is assigned to it.
@@ -123,15 +124,15 @@ Choose your watch. A QR code appears in the terminal. Enable developer mode in t
 
 Open "HR OSC" on the watch and press **Start**. Allow the background service when asked. You can close the screen afterwards. While the watch is measuring, the relay prints a line such as `hr=72 ts=...` every minute.
 
-While the watch is sending, its screen may not open again from the app list. To end it, tap `Stop sending` in the settings of the mini program on the phone; the watch stops with its next send, within a minute. The **Stop** button on the watch does the same while its screen is open. After Start, an alarm checks every minute and restarts the service if the watch ended it or if it has heard nothing from the phone for 2 minutes. Restarting opens the watch screen for a moment. After reinstalling the mini program, press Start.
+To end it, tap `Stop sending` in the settings of the mini program on the phone; the watch stops with its next send, within a minute, or within 10 minutes while there is nothing to send. The **Stop** button on the watch does the same. After Start, the service moves an alarm 3 minutes ahead every 2 minutes, so the alarm does not fire while the service runs. Once the watch has ended the service, the alarm opens the screen for a moment and starts it again (seen on a Bip 6 with firmware 4.6.0.3). After reinstalling the mini program, press Start.
 
 ## Only while VRChat is running
 
-The relay looks for the `VRChat` process on its own PC and says so in every reply. Without it, or after 3 sends in a row could not reach the PC, the watch ends the background service and asks again every 10 minutes, but not in the first 10 minutes after you started it. With `OSC_HOST` set to another machine the relay cannot see VRChat, so it always asks the watch to send.
+The relay looks for the `VRChat` process on its own PC and says so in every reply. Without it, or after 3 sends in a row could not reach the PC, the watch keeps the background service running but sends only every 10 minutes, except in the first 10 minutes after you started it. With `OSC_HOST` set to another machine the relay cannot see VRChat, so it always asks the watch to send.
 
 ## When there is no current reading
 
-Nothing is sent when the watch is not worn, or when there has been no new measurement for 10 minutes (set automatic monitoring to 1 minute). While VRChat is running, the watch still reports to the phone every minute. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. Both connections are retried every minute.
+Nothing is sent when the watch is not worn, or when there has been no new measurement for 10 minutes (set automatic monitoring to 1 minute). While there is no reading, the watch reports to the phone only every 10 minutes, and sends again within a minute of a new reading. Nothing is sent while the phone is disconnected. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. Both connections are retried every minute.
 
 The relay's lines end with `run=HH:MM:SS`, when the watch service that sent them started, and `missed=N`, the minutes before that message in which nothing arrived from it. The same `run` before and after a gap means that the service did not end.
 
@@ -149,7 +150,7 @@ The watch screen shows the current heart rate and one of these states:
 | `Waiting for VRChat`         | VRChat is not running on the PC, or the PC does not answer                                                |
 | `Stopped. Press Start`       | Start has not been pressed, or Stop was                                                                   |
 | `Started HH:MM`              | The service was just started and has recorded nothing yet                                                 |
-| `Not sending since HH:MM`    | Nothing was recorded for 2 minutes. The alarm restarts the service                                        |
+| `Not sending since HH:MM`    | Nothing was recorded for 2 minutes. The alarm restarts a service that has ended                           |
 | `Not sending. No report yet` | The service has recorded nothing that can be read                                                         |
 
 The top of the screen shows the time and the installed version. The state comes from what the background service last saved, which the watch allows only while the screen is off, so `Not sending since` does not prove that it stopped. The settings page shows `Not started`, `Waiting for VRChat`, `Stopped`, `Ended by the watch`, `Lost contact`, `Not measuring`, `Sending` or `Connected` in its `Watch` row.

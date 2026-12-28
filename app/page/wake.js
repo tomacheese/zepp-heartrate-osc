@@ -1,6 +1,7 @@
 import { getAllAppServices, start, stop } from '@zos/app-service'
 import { getDeviceInfo } from '@zos/device'
 import { exit } from '@zos/router'
+import { LocalStorage } from '@zos/storage'
 import { Time } from '@zos/sensor'
 import * as hmUI from '@zos/ui'
 import {
@@ -8,18 +9,26 @@ import {
   isStale,
   SERVICE_FILE,
   STARTED_KEY,
+  STOP_PRESSED_KEY,
   WATCHDOG_KEY,
 } from '../shared/hr'
-import { lifecycle } from '../shared/events'
+import { cancelAlarms } from '../shared/alarm'
 import { readRecord, writeRecord } from '../shared/record'
 
 // Opened by the watchdog's alarm when the service is gone or silent: only a page is able to start it again
 Page({
-  onDestroy() {
-    lifecycle('page name=wake ev=destroy')
-  },
   build() {
-    lifecycle('page name=wake ev=built')
+    // Recorded first: the relay log then tells an alarm that never opened this page from a restart that failed
+    writeRecord(WATCHDOG_KEY, {
+      ...readRecord(WATCHDOG_KEY),
+      opened: new Time().getTime(),
+    })
+    // Stop on the phone cancels the alarms from the service. Should that fail, finish the job here
+    const stoppedAt = new LocalStorage().getItem(STOP_PRESSED_KEY) || 0
+    if (stoppedAt > (readRecord(STARTED_KEY)?.at || 0)) {
+      cancelAlarms()
+      return exit()
+    }
     const { width, height } = getDeviceInfo()
     const text = hmUI.createWidget(hmUI.widget.TEXT, {
       x: 0,
@@ -45,7 +54,10 @@ Page({
     const running = getAllAppServices().some((file) =>
       String(file).includes(SERVICE_FILE)
     )
+    let restarted = false
     const restart = () => {
+      if (restarted) return
+      restarted = true
       writeRecord(STARTED_KEY, { at: new Time().getTime() })
       const code = start({
         file: SERVICE_FILE,
@@ -65,6 +77,8 @@ Page({
     })
     // The OS list can name a service that is gone, and stopping it is refused: start in any case
     const code = stop({ file: SERVICE_FILE, complete_func: restart })
-    if (code !== 0) restart()
+    if (code !== 0) return restart()
+    // A service that is already gone may never report that it stopped
+    setTimeout(restart, 5000)
   },
 })

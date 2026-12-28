@@ -76,7 +76,7 @@ test('the screen follows what the service recorded, not the OS service list', as
   page.startService('button')
   page.refresh()
   assert.equal(sim.starts, 1)
-  assert.equal(sim.alarms[0].repeat_period, 1)
+  assert.equal(sim.alarms[0].repeat_period, 3)
   assert.equal(screen(), 'Started 21:50') // nothing can be recorded while the screen is on
 
   sim.services = [] // the OS list is wrong for a service that sends
@@ -93,12 +93,12 @@ test('the screen follows what the service recorded, not the OS service list', as
   assert.equal(screen(), 'Not measuring')
 
   sim.services = ['app-service/hr'] // listed, but silent
-  at(4 * 60_000)
+  at(6 * 60_000)
   heard(sending)
   assert.equal(screen(), 'Not sending since 21:50')
   open()
   assert.equal(sim.starts, 2) // restarted on opening
-  assert.equal(screen(), 'Started 21:54') // the older record is from before this start
+  assert.equal(screen(), 'Started 21:56') // the older record is from before this start
 
   heard({ ...sending, at: sim.now.getTime(), idle: true })
   assert.equal(screen(), 'Waiting for VRChat')
@@ -120,49 +120,33 @@ test('the screen follows what the service recorded, not the OS service list', as
   assert.equal(sim.starts, 2) // no restart after Stop
 })
 
-test('the alarm-woken check opens a page only when the service is gone, and the page starts it', async (t) => {
-  let watchdog
+test('the page opened by the alarm starts a service that is gone, but not after Stop', async (t) => {
   let wake
   let exits = 0
-  globalThis.AppService = (o) => (watchdog = o)
   globalThis.sim.exit = () => exits++
   globalThis.Page = (o) => (wake = o)
-  await import('../app-service/watchdog.js')
   await import('../page/wake.js')
   sim.store = {}
   sim.files = {}
   sim.starts = 0
-  sim.alarms = []
-  sim.services = ['app-service/hr']
-  watchdog.onInit()
-  assert.deepEqual(sim.alarms, [])
   sim.services = []
-  watchdog.onInit()
-  assert.deepEqual(sim.alarms, [{ url: 'page/wake', delay: 120 }])
-  assert.equal(sim.starts, 0)
-  // Without VRChat the service ends itself: looked at again 10 minutes later, not every minute
-  const idleSince = (ms) => {
-    sim.files = {
-      'heard.json': JSON.stringify({
-        at: sim.now.getTime() - ms,
-        idle: true,
-      }),
-    }
-    sim.alarms = []
-    watchdog.onInit()
-    return sim.alarms
-  }
-  assert.deepEqual(idleSince(9 * 60_000), [])
-  assert.deepEqual(idleSince(10 * 60_000), [{ url: 'page/wake', delay: 5 }])
-  sim.files = {}
-  sim.alarms = []
-  watchdog.onInit()
   t.mock.timers.enable({ apis: ['setTimeout'] })
   wake.build()
   assert.equal(sim.starts, 1)
   assert.equal(JSON.parse(sim.files['watchdog.json']).result, 'ok')
   t.mock.timers.tick(2000)
   assert.equal(exits, 1)
+
+  // Stopped from the phone while the alarm stayed: it is cancelled, nothing is started
+  sim.store.stopPressed = sim.now.getTime() + 1
+  sim.alarms = [{}]
+  sim.services = []
+  wake.build()
+  assert.equal(sim.starts, 1)
+  assert.deepEqual(sim.alarms, [])
+  sim.store = {}
+
+  assert.ok(JSON.parse(sim.files['watchdog.json']).opened)
 
   // A service that is listed but silent is stopped and started, also when the stop is refused
   for (const [stopError, starts] of [

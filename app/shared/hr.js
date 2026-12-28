@@ -6,7 +6,10 @@ export const WATCHDOG_KEY = 'watchdog' // file: what the alarm-woken check did
 // File of the service: {at: its start or the last reply, reply: last reply from the phone, link, sentAt, hr}
 export const HEARD_KEY = 'heard'
 export const STALE_MS = 2 * 60_000
-export const isStale = (heard, now) => !!heard && now - heard.at > STALE_MS
+// The watchdog waits longer before it restarts a silent service: a service can write only while the screen is off
+export const RESTART_AFTER_MS = 2 * 60_000
+export const isStale = (heard, now) =>
+  !!heard && now - heard.at > RESTART_AFTER_MS
 export const WANTED_KEY = 'wanted' // true from Start until Stop
 export const DEBUG_KEY = 'debug' // the watch's copy of the phone's debug switch
 

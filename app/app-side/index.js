@@ -28,8 +28,6 @@ AppSideService(
       if (event && event.key === SEND_LOG_KEY) this.sendLog()
     },
     onCall(data) {
-      // From an alarm test target itself
-      if (data && data.method === 'ALARM') return this.forward(data.events)
       if (data && data.method === 'STOPPED') {
         // The same run can report its end twice
         if (data.run && data.run === this.lastStoppedRun) return
@@ -56,9 +54,6 @@ AppSideService(
         this.record(`watch restarted: ${data.prev}`, EVENTS_KEY)
       }
       const { hr } = data
-      this.forward(
-        (data.events || []).map((e) => ({ ...e, text: `${e.text} by=service` }))
-      )
       // The phone's own note of which run sent it and why: the watch's lines can be lost
       const from = `(run ${new Date(data.run).toTimeString().slice(0, 8)} by ${data.by}, ${data.trigger})`
       this.record(`${hr ? `received hr=${hr}` : 'no measurement'} ${from}`)
@@ -110,15 +105,6 @@ AppSideService(
           debug: this.isDebug(),
         })
       })
-    },
-    // One relay log line per event of the watch, dated with `run`
-    forward(events) {
-      for (const { at, text } of events) {
-        this.send(
-          `${this.healthUrl()}?run=${at}&diag=${encodeURIComponent(text)}`,
-          'GET'
-        )
-      }
     },
     isDebug() {
       return this.settings.getItem(DEBUG_KEY) === 'on'
