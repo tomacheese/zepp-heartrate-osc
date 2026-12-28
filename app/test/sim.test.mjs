@@ -48,6 +48,8 @@ const stubs = {
     export const cancel = () => {}`,
   '@zos/app-service':
     'export const exit = () => (globalThis.sim.exits = (globalThis.sim.exits ?? 0) + 1)',
+  '@zos/ble':
+    'export const connectStatus = () => globalThis.sim.connected ?? true',
   '@zos/notification':
     'export const notify = (n) => globalThis.sim.notices.push(n.content)',
 }
@@ -198,6 +200,11 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
     await until(() => state.measuring === false && service.pending === 0)
     assert.equal(received.length, sent)
     assert.equal(service.link, 'ok') // the PC is still checked
+    // Nothing new to say: the next minute is not sent
+    if ((service.n + 1) % 10 !== 0) {
+      sim.tick()
+      assert.equal(service.pending, 0)
+    }
     sim.worn = 1
     sim.offset = 0
     sim.hr = 89
@@ -205,7 +212,11 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
     await until(() => state.measuring === true && service.pending === 0)
   }
   assert.ok(sim.notices.includes('no valid HR'))
-  assert.equal(checks[0], `?run=${service.startedAt}&missed=0&battery=80`)
+  assert.ok(
+    checks[0].startsWith(
+      `?run=${service.startedAt}&missed=0&battery=80&diag=n%3D`
+    )
+  )
 
   // A send that fails is shown on the phone, without a notification on the watch
   phone.postMessage(['url', url + '-wrong'])
@@ -225,7 +236,7 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.match(sim.notices.at(-1), /^receive error:/)
   sim.hr = 70
   sim.tick()
-  await until(() => received.includes(70) && sim.store.status.link === 'ok')
+  await until(() => received.includes(70) && service.link === 'ok')
 
   // state shown at the top of the settings page
   assert.equal(state.hr, 70)
@@ -236,7 +247,10 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.deepEqual(diag, [])
   phone.postMessage(['debug', 'on'])
   sim.tick()
-  await until(() => diag.some((d) => d.includes('POST OK')))
+  // Each tick waits for its reply: a late one would answer the next tick
+  await until(
+    () => diag.some((d) => d.includes('POST OK')) && service.pending === 0
+  )
   assert.ok(
     diag.some((d) =>
       / received hr=70 \(run [\d:]{8} by button, minute\)$/.test(d)
@@ -244,25 +258,42 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   )
   // The raw sensor values are recorded from the next run on
   sim.tick()
-  await until(() => diag.some((d) => d.includes('last=70 worn=true')))
+  await until(
+    () =>
+      diag.some((d) => d.includes('last=70 worn=true')) && service.pending === 0
+  )
   sim.tick()
-  await until(() => sim.store.status.step === 'replied')
+  await until(() => service.pending === 0 && service.step === 'replied')
 
-  // Without VRChat the service slows the alarm down and ends itself, and speeds it up again with it
+  // Without VRChat the service keeps running and asks only every 10th minute
   const ask = async () => {
     sim.tick()
     await until(() => service.pending === 0)
   }
   sim.vrchat = false
+  service.by = 'alarm'
   await ask()
-  assert.equal(sim.alarm.repeat_period, 10)
-  assert.equal(sim.exits, 1)
+  assert.equal(service.idle, true)
+  const posted = received.length
+  while ((service.n + 1) % 10 !== 0) await ask()
+  assert.equal(received.length, posted)
   assert.equal(JSON.parse(sim.files['heard.json']).idle, true)
   sim.vrchat = true
-  service.paced = false // the next run is a new service
+  await ask() // the 10th minute
+  assert.equal(service.idle, false)
+  assert.equal(sim.exits, undefined)
+  // The alarm is moved ahead while the service runs
+  assert.equal(sim.alarm.delay, 3 * 60)
+
+  // Nothing is sent while the phone is disconnected
+  sim.connected = false
+  const before = received.length
+  sim.tick()
+  assert.equal(service.pending, 0)
+  assert.equal(service.link, 'phone')
+  assert.equal(received.length, before)
+  sim.connected = true
   await ask()
-  assert.equal(sim.alarm.repeat_period, 1)
-  assert.equal(sim.exits, 1)
 
   // A stop is recorded on the phone, and the next start reports how the previous run ended
   service.onDestroy()
@@ -297,4 +328,12 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
       )
     )
   )
+
+  // Stop on the settings page reaches the running service with the next reply
+  delete sim.store.stopPressed
+  service.onInit('button')
+  phone.postMessage(['stop', String(Date.now() + 60_000)])
+  await until(() => service.pending === 0)
+  assert.equal(sim.exits, 1)
+  assert.ok(sim.store.stopPressed)
 })

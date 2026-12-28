@@ -16,13 +16,14 @@ const sim = (globalThis.sim = {
 register({
   '@zos/alarm': `
     export const REPEAT_MINUTE = 1
-    export const set = (o) => { globalThis.sim.alarms = [o]; return 7 }
-    export const getAllAlarms = () => (globalThis.sim.alarms ?? []).map(() => 7)
-    export const cancel = () => { globalThis.sim.alarms = [] }`,
+    export const set = (o) => { const id = (globalThis.sim.lastAlarm ?? 0) + 1; globalThis.sim.lastAlarm = id; globalThis.sim.alarms = [...(globalThis.sim.alarms ?? []), { ...o, id }]; return id }
+    export const getAllAlarms = () => (globalThis.sim.alarms ?? []).map((a) => a.id)
+    export const cancel = (id) => { globalThis.sim.alarms = globalThis.sim.alarms.filter((a) => a.id !== id) }`,
   '@zos/fs': `
     export const readFileSync = ({ path }) => globalThis.sim.files[path]
     export const writeFileSync = ({ path, data }) => { globalThis.sim.files[path] = data }`,
-  '@zos/router': 'export const exit = () => globalThis.sim.exit()',
+  '@zos/router':
+    'export const exit = () => globalThis.sim.exit()\nexport const push = () => {}',
   '@zos/ui': `
     export const widget = {}, align = {}, text_style = {}, prop = { TEXT: 'text' }
     export const createWidget = () => ({ setProperty: (_, v) => globalThis.sim.texts.push(v) })
@@ -30,7 +31,9 @@ register({
   '@zos/app-service': `
     export const getAllAppServices = () => globalThis.sim.services
     export const start = ({ file, complete_func }) => { globalThis.sim.starts++; globalThis.sim.services = [file]; complete_func({ result: true }); return 0 }
-    export const stop = ({ complete_func }) => { globalThis.sim.services = []; complete_func?.({ result: true }) }`,
+    export const stop = ({ complete_func }) => {
+      if (globalThis.sim.stopError) return globalThis.sim.stopError
+      globalThis.sim.services = []; complete_func?.({ result: true }); return 0 }`,
   '@zos/app':
     'export const queryPermission = () => [2]\nexport const requestPermission = () => {}',
   '@zos/storage': `
@@ -51,9 +54,11 @@ test('the screen follows what the service recorded, not the OS service list', as
   let page
   globalThis.Page = (o) => (page = o)
   await import('../page/index.js')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const open = () => {
     if (page.timer) page.onDestroy()
     page.build()
+    t.mock.timers.tick(500) // the start work follows the drawing
   }
   t.after(() => page.onDestroy())
   const screen = () => sim.texts.at(-1).split('\n', 1)[0]
@@ -71,7 +76,7 @@ test('the screen follows what the service recorded, not the OS service list', as
   page.startService('button')
   page.refresh()
   assert.equal(sim.starts, 1)
-  assert.equal(sim.alarms[0].repeat_period, 1)
+  assert.equal(sim.alarms[0].repeat_period, 3)
   assert.equal(screen(), 'Started 21:50') // nothing can be recorded while the screen is on
 
   sim.services = [] // the OS list is wrong for a service that sends
@@ -88,47 +93,77 @@ test('the screen follows what the service recorded, not the OS service list', as
   assert.equal(screen(), 'Not measuring')
 
   sim.services = ['app-service/hr'] // listed, but silent
-  at(3 * 60_000)
+  at(6 * 60_000)
   heard(sending)
   assert.equal(screen(), 'Not sending since 21:50')
   open()
   assert.equal(sim.starts, 2) // restarted on opening
-  assert.equal(screen(), 'Started 21:53') // the older record is from before this start
+  assert.equal(screen(), 'Started 21:56') // the older record is from before this start
 
   heard({ ...sending, at: sim.now.getTime(), idle: true })
   assert.equal(screen(), 'Waiting for VRChat')
+
+  // The alarm page's record is shown in debug mode only
+  sim.files['watchdog.json'] = JSON.stringify({ restart: now, result: 'ok' })
+  page.refresh()
+  assert.doesNotMatch(sim.texts.at(-1), /Alarm|Restart/)
+  sim.store.debug = true
+  page.refresh()
+  assert.doesNotMatch(sim.texts.at(-1), /Alarm|undefined/)
+  assert.match(sim.texts.at(-1), /Restart 21:50 ok/)
+  sim.store.debug = false
 
   page.stopService()
   heard({ ...sending, at: sim.now.getTime() })
   assert.equal(screen(), 'Stopped. Press Start')
   open()
   assert.equal(sim.starts, 2) // no restart after Stop
+
+  // Start right after Stop, while the record of the stopped run is still fresh
+  page.startService('button')
+  assert.equal(sim.starts, 3)
 })
 
-test('the alarm-woken check opens a page only when the service is gone, and the page starts it', async (t) => {
-  let watchdog
+test('the page opened by the alarm starts a service that is gone, but not after Stop', async (t) => {
   let wake
   let exits = 0
-  globalThis.AppService = (o) => (watchdog = o)
   globalThis.sim.exit = () => exits++
   globalThis.Page = (o) => (wake = o)
-  await import('../app-service/watchdog.js')
   await import('../page/wake.js')
   sim.store = {}
   sim.files = {}
   sim.starts = 0
-  sim.alarms = []
-  sim.services = ['app-service/hr']
-  watchdog.onInit()
-  assert.deepEqual(sim.alarms, [])
   sim.services = []
-  watchdog.onInit()
-  assert.deepEqual(sim.alarms, [{ url: 'page/wake', delay: 120 }])
-  assert.equal(sim.starts, 0)
   t.mock.timers.enable({ apis: ['setTimeout'] })
   wake.build()
   assert.equal(sim.starts, 1)
   assert.equal(JSON.parse(sim.files['watchdog.json']).result, 'ok')
   t.mock.timers.tick(2000)
   assert.equal(exits, 1)
+
+  // Stopped from the phone while the alarm stayed: it is cancelled, nothing is started
+  sim.store.stopPressed = sim.now.getTime() + 1
+  sim.alarms = [{}]
+  sim.services = []
+  wake.build()
+  assert.equal(sim.starts, 1)
+  assert.deepEqual(sim.alarms, [])
+  sim.store = {}
+
+  assert.ok(JSON.parse(sim.files['watchdog.json']).opened)
+
+  // A service that is listed but silent is stopped and started, also when the stop is refused
+  for (const [stopError, starts] of [
+    [0, 2],
+    [1, 3],
+  ]) {
+    sim.stopError = stopError
+    sim.files = {
+      'heard.json': JSON.stringify({ at: sim.now.getTime() - 10 * 60_000 }),
+    }
+    sim.services = ['app-service/hr']
+    wake.build()
+    assert.equal(sim.starts, starts)
+    assert.ok(JSON.parse(sim.files['watchdog.json']).wakeStop)
+  }
 })

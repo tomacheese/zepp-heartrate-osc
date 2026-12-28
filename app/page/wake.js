@@ -1,6 +1,7 @@
 import { getAllAppServices, start, stop } from '@zos/app-service'
 import { getDeviceInfo } from '@zos/device'
 import { exit } from '@zos/router'
+import { LocalStorage } from '@zos/storage'
 import { Time } from '@zos/sensor'
 import * as hmUI from '@zos/ui'
 import {
@@ -8,13 +9,26 @@ import {
   isStale,
   SERVICE_FILE,
   STARTED_KEY,
+  STOP_PRESSED_KEY,
   WATCHDOG_KEY,
 } from '../shared/hr'
+import { cancelAlarms } from '../shared/alarm'
 import { readRecord, writeRecord } from '../shared/record'
 
-// Opened by the watchdog's alarm when the service is gone or silent: only a page is able to start it again
+// Opened by the alarm when the service is gone or silent: only a page is able to start it again
 Page({
   build() {
+    // Recorded first: the relay log then tells an alarm that never opened this page from a restart that failed
+    writeRecord(WATCHDOG_KEY, {
+      ...readRecord(WATCHDOG_KEY),
+      opened: new Time().getTime(),
+    })
+    // Stop on the phone cancels the alarms from the service. Should that fail, finish the job here
+    const stoppedAt = new LocalStorage().getItem(STOP_PRESSED_KEY) || 0
+    if (stoppedAt > (readRecord(STARTED_KEY)?.at || 0)) {
+      cancelAlarms()
+      return exit()
+    }
     const { width, height } = getDeviceInfo()
     const text = hmUI.createWidget(hmUI.widget.TEXT, {
       x: 0,
@@ -40,7 +54,10 @@ Page({
     const running = getAllAppServices().some((file) =>
       String(file).includes(SERVICE_FILE)
     )
+    let restarted = false
     const restart = () => {
+      if (restarted) return
+      restarted = true
       writeRecord(STARTED_KEY, { at: new Time().getTime() })
       const code = start({
         file: SERVICE_FILE,
@@ -53,8 +70,15 @@ Page({
     if (!running) return restart()
     const heard = readRecord(HEARD_KEY)
     if (!isStale(heard, new Time().getTime())) return finish('not needed', 1000)
-    // If the callback never comes, the watchdog finds the service gone and asks again
+    // Lets the service record that this page ended it, not the watch
+    writeRecord(WATCHDOG_KEY, {
+      ...readRecord(WATCHDOG_KEY),
+      wakeStop: new Time().getTime(),
+    })
+    // The OS list can name a service that is gone, and stopping it is refused: start in any case
     const code = stop({ file: SERVICE_FILE, complete_func: restart })
-    if (code !== 0) finish(`stop error ${code}`, 10_000)
+    if (code !== 0) return restart()
+    // A service that is already gone may never report that it stopped
+    setTimeout(restart, 5000)
   },
 })

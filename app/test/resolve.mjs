@@ -11,7 +11,10 @@ export function register(stubs = {}) {
         }
       }
       return next(
-        specifier.startsWith('../shared/') ? `${specifier}.js` : specifier,
+        /^\.\.?\/(?!.*\.m?js$)/.test(specifier) &&
+          !context.parentURL?.includes('node_modules')
+          ? `${specifier}.js`
+          : specifier,
         context
       )
     },

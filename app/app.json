@@ -1,7 +1,7 @@
 {
   "configVersion": "v3",
   "app": {
-    "appId": 1000872,
+    "appId": 1144803,
     "appName": "HR OSC",
     "appType": "app",
     "version": {
@@ -34,7 +34,7 @@
           "pages": ["page/index", "page/wake"]
         },
         "app-service": {
-          "services": ["app-service/hr", "app-service/watchdog"]
+          "services": ["app-service/hr"]
         },
         "app-side": {
           "path": "app-side/index"
@@ -65,7 +65,7 @@
           "pages": ["page/index", "page/wake"]
         },
         "app-service": {
-          "services": ["app-service/hr", "app-service/watchdog"]
+          "services": ["app-service/hr"]
         },
         "app-side": {
           "path": "app-side/index"
@@ -304,7 +304,7 @@
           "pages": ["page/index", "page/wake"]
         },
         "app-service": {
-          "services": ["app-service/hr", "app-service/watchdog"]
+          "services": ["app-service/hr"]
         },
         "app-side": {
           "path": "app-side/index"

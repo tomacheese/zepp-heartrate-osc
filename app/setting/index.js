@@ -7,6 +7,7 @@ import {
   SEND_LOG_KEY,
   SHOW_LOG_KEY,
   STATE_KEY,
+  STOP_KEY,
   URL_KEY,
 } from '../shared/url'
 import {
@@ -99,20 +100,27 @@ const group = (title, children) =>
 const clock = (at) => new Date(at).toTimeString().slice(0, 8)
 
 // What the watch service is doing, as far as the phone has heard, and what to do about it
-function watchStatus({ watchAt, run, ended, measuring, send }) {
+function watchStatus({ watchAt, run, ended, idle, measuring, send }) {
   if (!watchAt) return ['Not started', 'Press Start on the watch']
   const last = `Last contact ${clock(watchAt)}`
   // Matched by run: an earlier run's end signal can arrive after the next run's first report
   if (ended && ended.run === run) {
     return ended.byStop
       ? ['Stopped', `Stop was pressed. ${last}`]
-      : ['Ended by the watch', `Press Start on the watch. ${last}`]
+      : [
+          'Ended by the watch',
+          `If it does not come back within a few minutes, open the app on the watch. ${last}`,
+        ]
   }
-  // The watch reports every minute, so more than 3 minutes of silence means it is disconnected
-  if (Date.now() - watchAt > 3 * 60 * 1000) {
+  // Without VRChat the watch sends only every 10 minutes, so this silence is not a lost contact
+  if (idle && Date.now() - watchAt <= 12 * 60 * 1000) {
+    return ['Waiting for VRChat', `The watch checks every 10 minutes. ${last}`]
+  }
+  // With a reading the watch reports every minute, without one only every 10 minutes
+  if (Date.now() - watchAt > (measuring === false ? 12 : 3) * 60 * 1000) {
     return [
       'Lost contact',
-      `${last}. Check Bluetooth, then press Start on the watch`,
+      `${last}. Check Bluetooth. If it does not come back, press Start on the watch`,
     ]
   }
   if (!measuring) return ['Not measuring', last]
@@ -139,6 +147,30 @@ function statusRows(state) {
         : 'Nothing sent yet',
       send && send.error ? describeError(send.error) : ''
     ),
+  ]
+}
+
+// Stop without reaching for the watch
+function stopRows(settingsStorage, { run, since = run, ended }) {
+  const pressed = Number(settingsStorage.getItem(STOP_KEY))
+  const pending = pressed > since && !(ended && ended.run === run)
+  return [
+    actionRow(
+      Button({
+        label: 'Stop sending',
+        style: ACTION,
+        onClick: () => settingsStorage.setItem(STOP_KEY, String(Date.now())),
+      })
+    ),
+    ...(pending
+      ? [
+          item(
+            'Stop',
+            'Requested',
+            'The watch stops within a minute, or within 10 while there is nothing to send'
+          ),
+        ]
+      : []),
   ]
 }
 
@@ -219,7 +251,10 @@ AppSettingsPage({
     ]
 
     return View({ style: { background: '#ffffff', paddingBottom: '32px' } }, [
-      group('Current status', statusRows(state)),
+      group('Current status', [
+        ...statusRows(state),
+        ...stopRows(settingsStorage, state),
+      ]),
       group('Destination (relay on the PC)', [
         row([
           text('URL'),

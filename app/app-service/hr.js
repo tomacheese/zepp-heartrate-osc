@@ -1,6 +1,6 @@
 import { appPlugin } from '@zeppos/zml/3.0/module/messaging/plugin/app'
-import { getAllAlarms } from '@zos/alarm'
 import { exit } from '@zos/app-service'
+import { connectStatus } from '@zos/ble'
 import { notify } from '@zos/notification'
 import { Battery, HeartRate, Time, Wear } from '@zos/sensor'
 import { LocalStorage } from '@zos/storage'
@@ -10,19 +10,25 @@ import {
   describeLastRun,
   describeStopPress,
   HEARD_KEY,
+  lastRun,
   readSensor,
   STATUS_KEY,
   STOP_PRESSED_KEY,
-  todayShape,
+  USER_START_KEY,
+  WATCHDOG_KEY,
 } from '../shared/hr'
-import { ACTIVE_MINUTES, IDLE_MINUTES, setAlarm } from '../shared/alarm'
-import { writeRecord } from '../shared/record'
+import {
+  ACTIVE_MINUTES,
+  cancelAlarms,
+  IDLE_MINUTES,
+  setAlarm,
+} from '../shared/alarm'
+import { readRecord, writeRecord } from '../shared/record'
 import { VERSION } from '../shared/version'
 
 const logger = log.getLogger('hr-service')
 const errorText = (e) => String((e && e.message) || e)
 
-// Diagnostic build: start, per-minute work and sending of the first prototype
 // Percent. A failed read must not stop the heart rate
 const batteryLevel = () => {
   try {
@@ -38,6 +44,9 @@ AppService({
     this.time = new Time()
     this.startedAt = this.time.getTime()
     this.link = 'wait'
+    this.n = 0
+    this.tickMs = 0
+    this.replyMs = 0
     const load = (key) => {
       try {
         return new LocalStorage().getItem(key)
@@ -45,12 +54,20 @@ AppService({
         logger.log(`read failed: ${error}`)
       }
     }
-    this.sentAt = load(STATUS_KEY)?.sentAt
-    writeRecord(HEARD_KEY, { at: this.startedAt, reply: 0 })
+    const before = readRecord(HEARD_KEY)
+    this.sentAt = before?.sentAt
+    writeRecord(HEARD_KEY, {
+      at: this.startedAt,
+      reply: 0,
+      sentAt: this.sentAt,
+    })
     this.debug = !!load(DEBUG_KEY)
-    // B: record until the phone says debug mode is off
+    // Record until the phone says debug mode is off
     this.recording = load(DEBUG_KEY) !== false
-    if (this.debug) this.prev = describeLastRun(load(STATUS_KEY))
+    if (this.debug) {
+      this.prev = describeLastRun(lastRun(load(STATUS_KEY), before))
+    }
+    this.since = load(USER_START_KEY)
     try {
       this.start()
     } catch (error) {
@@ -89,7 +106,18 @@ AppService({
       logger.log(`wear sensor unavailable: ${error}`)
     }
     const tick = (trigger) => {
-      // Taken back from the current build: getToday tells whether the reading is current
+      const began = this.time.getTime()
+      const lastMs = this.tickMs + this.replyMs
+      this.n++
+      // The alarm (ACTIVE_MINUTES ahead) is moved on every 2nd minute, so it fires only once the service is gone.
+      // The sooner it fires after the service is gone, the shorter the gap
+      if (this.n % 2 === 1) {
+        try {
+          if (!setAlarm(ACTIVE_MINUTES)) logger.log('alarm failed')
+        } catch (error) {
+          logger.log(`alarm failed: ${error}`)
+        }
+      }
       const reading = readSensor(
         heartRate,
         wear,
@@ -100,10 +128,28 @@ AppService({
       const { hr } = reading
       if (this.recording) {
         this.keep(
-          `${trigger}: last=${reading.last} worn=${reading.worn} same=${reading.age}m ${todayShape(heartRate)} -> ${reading.reason}, pending=${this.pending} shake=${this.zml.messaging.transport.shakeStatus}`
+          `${trigger}: last=${reading.last} worn=${reading.worn} same=${reading.age}m -> ${reading.reason}, pending=${this.pending} shake=${this.zml.messaging.transport.shakeStatus}`
         )
       }
-      const silent = this.pending >= 2
+      // Keep running while there is nothing to send to: an ended service may never come back.
+      // With nothing to tell (no VRChat, or still no reading since the phone heard so), look again every
+      // IDLE_MINUTES. The sensor is still read each minute: unless idle, a new reading is sent within a minute
+      const connected = connectStatus()
+      const quiet = this.idle || (hr === null && this.hr === null)
+      if (!connected || (quiet && this.n % IDLE_MINUTES !== 0)) {
+        if (!connected) this.link = 'phone'
+        // Tells the alarm page that the service is alive
+        writeRecord(HEARD_KEY, {
+          ...readRecord(HEARD_KEY),
+          at: this.time.getTime(),
+          link: this.link,
+          hr,
+          idle: this.idle,
+        })
+        return
+      }
+      // A reply takes a second or so: one still missing after a minute means a new handshake
+      const silent = this.pending >= 1
       if (silent) {
         this.link = 'phone'
         if (transport.shakeStatus === 2) transport.shakeStatus = 1
@@ -121,9 +167,11 @@ AppService({
             method: 'HR',
             hr,
             run: this.startedAt,
+            since: this.since,
             by: this.by,
             trigger,
             battery: batteryLevel(),
+            diag: this.diag(`ms=${lastMs}`),
             prev: this.prev,
             logs: this.unsent,
           })
@@ -133,6 +181,7 @@ AppService({
       } catch (error) {
         failed(error)
       }
+      this.tickMs = this.time.getTime() - began
     }
     this.time.onPerMinute(() => tick('minute'))
     tick('start')
@@ -143,15 +192,20 @@ AppService({
     this.answered = true
     this.unsent = []
     this.prev = ''
-    this.debug = !!data.debug
-    this.recording = this.debug
-    try {
-      new LocalStorage().setItem(DEBUG_KEY, !!data.debug)
-    } catch (error) {
-      logger.log(`save failed: ${error}`)
+    // Saved only when it changes: every storage write counts against how long the watch lets us run
+    const debug = !!data.debug
+    if (this.debug !== debug) {
+      try {
+        new LocalStorage().setItem(DEBUG_KEY, debug)
+        this.debug = debug
+      } catch (error) {
+        logger.log(`save failed: ${error}`)
+      }
     }
+    this.recording = debug
+    const began = this.time.getTime()
     this.link = data.ok ? 'ok' : 'pc'
-    const idle = data.active === false
+    this.idle = data.active === false
     if (data.ok && this.hr) this.sentAt = this.time.getTime()
     const now = this.time.getTime()
     writeRecord(HEARD_KEY, {
@@ -160,23 +214,44 @@ AppService({
       link: this.link,
       sentAt: this.sentAt,
       hr: this.hr,
-      idle,
+      idle: this.idle,
     })
     this.report({ step: 'replied', hr: this.hr, error: data.error })
-    this.pace(idle)
+    this.replyMs = this.time.getTime() - began
+    if (data.stop) this.stopFromPhone()
   },
-  // Without VRChat, end the service and have the watchdog look again later.
-  // No alarm left means that Stop was pressed, so none is registered then
-  pace(idle) {
-    if (getAllAlarms().length === 0) return
-    if (idle) {
-      setAlarm(IDLE_MINUTES)
-      exit()
-      return
+  // Stop on the settings page.
+  // The alarms go too, or the service would be started again
+  stopFromPhone() {
+    // Apart, so that a failure of one does not skip the other
+    try {
+      cancelAlarms()
+    } catch (error) {
+      logger.log(`stop: ${error}`)
     }
-    // Once a run is enough: the alarm may still be at the idle interval
-    if (!this.paced) setAlarm(ACTIVE_MINUTES)
-    this.paced = true
+    try {
+      new LocalStorage().setItem(STOP_PRESSED_KEY, this.time.getTime())
+    } catch (error) {
+      logger.log(`stop: ${error}`)
+    }
+    exit()
+  },
+  // What the relay logs about this run: which processing this is, and how the last restart went
+  diag(extra) {
+    const dog = readRecord(WATCHDOG_KEY)
+    // wdr: how the last restart by the alarm went
+    const result = dog?.result ? ` wdr=${dog.result}` : ''
+    // wda: seconds since the alarm last opened its page
+    const opened = dog?.opened
+      ? ` wda=${Math.round((this.time.getTime() - dog.opened) / 1000)}`
+      : ''
+    // The relay drops the whole text for one other character, and a restart by the system
+    // passes a `param` the app did not choose
+    const by = String(this.by)
+      // eslint-disable-next-line unicorn/prefer-string-replace-all -- the watch's QuickJS may lack it
+      .replace(/[^\dA-Za-z-]/g, '-')
+      .slice(0, 30)
+    return `n=${this.n} by=${by}${result}${opened} ${extra}`
   },
   // Only runs once the watch is already ending the service: it tells the page and the phone
   onDestroy() {
@@ -184,13 +259,15 @@ AppService({
     if (!this.zml) return
     try {
       const pressedAt = new LocalStorage().getItem(STOP_PRESSED_KEY)
+      const byStop = this.time.getTime() - pressedAt < 10_000
+      const { wakeStop } = readRecord(WATCHDOG_KEY) || {}
+      let end = this.time.getTime() - wakeStop < 10_000 ? 'wake' : 'watch'
+      if (byStop) end = 'stop'
       this.zml.messaging.transport.sendJson({
         json: {
           method: 'STOPPED',
-          reason:
-            this.time.getTime() - pressedAt < 10_000
-              ? 'by Stop'
-              : 'by the watch',
+          reason: byStop ? 'by Stop' : 'by the watch',
+          diag: this.diag(`end=${end}`),
           press: describeStopPress(pressedAt),
           run: this.startedAt,
         },
@@ -218,12 +295,16 @@ AppService({
       at: this.time.getTime(),
     }
     logger.log(JSON.stringify(status))
-    try {
-      new LocalStorage().setItem(STATUS_KEY, status)
-    } catch (error) {
-      logger.log(`save failed: ${error}`)
+    const news = !!notice && notice !== this.notice
+    // Saved only for the end of a run and for a new problem, not every minute
+    if (news || fields.destroyed) {
+      try {
+        new LocalStorage().setItem(STATUS_KEY, status)
+      } catch (error) {
+        logger.log(`save failed: ${error}`)
+      }
     }
-    if (!notice || notice === this.notice) return
+    if (!news) return
     this.notice = notice
     try {
       notify({ title: 'HR OSC', content: notice, actions: [] })

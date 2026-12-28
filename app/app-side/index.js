@@ -7,9 +7,13 @@ import {
   PING_KEY,
   SEND_LOG_KEY,
   STATE_KEY,
+  STOP_KEY,
   URL_KEY,
 } from '../shared/url'
 import { exportText, missedMinutes } from '../shared/view'
+
+// The watch is not told to slow down for a missing VRChat this long after the person started it
+const GRACE_MS = 10 * 60_000
 
 const errorText = (e) => String((e && e.message) || JSON.stringify(e))
 
@@ -31,6 +35,13 @@ AppSideService(
         this.update({
           ended: { run: data.run, byStop: data.reason === 'by Stop' },
         })
+        // The relay keeps the end of each run, also when nobody reads the phone or the Bridge
+        if (data.diag) {
+          this.send(
+            `${this.healthUrl()}?run=${data.run}&diag=${encodeURIComponent(data.diag)}`,
+            'GET'
+          )
+        }
         return this.record(
           `watch service destroyed ${data.reason} (run of ${new Date(data.run).toTimeString().slice(0, 8)}, ${data.press})`,
           EVENTS_KEY
@@ -58,10 +69,14 @@ AppSideService(
         run: data.run,
         missed: missedMinutes(this.state(), data.run, Date.now()),
         ...(Number.isSafeInteger(data.battery) && { battery: data.battery }),
+        ...(data.diag && { diag: data.diag }),
       }
       this.update({
         watchAt: Date.now(),
         run: data.run,
+        since: data.since,
+        // A message proves that the service is alive, whatever end was reported before
+        ended: undefined,
         measuring: !!hr,
         ...(hr && { hr, hrAt: Date.now() }),
       })
@@ -69,20 +84,25 @@ AppSideService(
       const request = hr
         ? this.send(this.url(), 'POST', { hr, ts: Date.now(), ...source })
         : this.send(
-            `${this.healthUrl()}?run=${source.run}&missed=${source.missed}${'battery' in source ? `&battery=${source.battery}` : ''}`,
+            `${this.healthUrl()}?run=${source.run}&missed=${source.missed}${'battery' in source ? `&battery=${source.battery}` : ''}${data.diag ? `&diag=${encodeURIComponent(data.diag)}` : ''}`,
             'GET'
           )
       request.then((error) => {
         // Send only while VRChat runs. 3 failures in a row count as not running: the PC may be off
         const fails = error ? (this.state().fails || 0) + 1 : 0
-        const active = error ? fails < 3 : this.vrchat !== false
-        this.update({ fails })
+        const started = data.by !== 'alarm' && Date.now() - data.run < GRACE_MS
+        const active = started || (error ? fails < 3 : this.vrchat !== false)
+        // A restart by the alarm is not a Start, so compare with the person's own: only a later Start undoes Stop
+        const stop =
+          Number(this.settings.getItem(STOP_KEY)) > (data.since || data.run)
+        this.update({ fails, idle: !active && !stop })
         this.record(`${hr ? 'POST' : 'CHECK'} ${error || 'OK'}`)
         this.update({ send: { error, at: Date.now() } })
         this.call({
           method: 'HR_RESULT',
           ok: !error,
           active,
+          stop,
           error,
           debug: this.isDebug(),
         })

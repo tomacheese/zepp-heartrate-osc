@@ -58,6 +58,12 @@ test('settings page', async () => {
     )
 
   const empty = render({})
+  assert.match(empty, /Stop sending/)
+  assert.ok(!empty.includes('Requested'))
+  const asked = (ended) =>
+    render({ stop: '2', state: JSON.stringify({ run: 1, ended }) })
+  assert.match(asked(), /Requested/)
+  assert.ok(!asked({ run: 1, byStop: true }).includes('Requested'))
   assert.match(empty, /This is the default/)
   assert.match(empty, /Not tested yet/)
   assert.match(empty, /Not started/)
@@ -123,6 +129,28 @@ test('settings page', async () => {
   })
   assert.match(off, /Not measuring/)
   assert.match(off, /"--"/)
+})
+
+test('the watch row tells waiting for VRChat apart from an end', async () => {
+  let page
+  globalThis.AppSettingsPage = (o) => (page = o)
+  await import('../setting/index.js?watch-row')
+  const render = (state) =>
+    JSON.stringify(
+      page.build({
+        settingsStorage: {
+          getItem: (k) => (k === 'state' ? JSON.stringify(state) : undefined),
+          setItem() {},
+        },
+      })
+    )
+  const ended = { watchAt: Date.now(), run: 1, ended: { run: 1 } }
+  assert.match(render({ ...ended, idle: true }), /open the app on the watch/)
+  assert.match(
+    render({ watchAt: Date.now(), idle: true }),
+    /Waiting for VRChat/
+  )
+  assert.match(render(ended), /open the app on the watch/)
 })
 
 test('missedMinutes counts the silent minutes of the same run', () => {

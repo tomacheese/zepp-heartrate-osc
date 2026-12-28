@@ -1,5 +1,4 @@
 import * as hmUI from '@zos/ui'
-import { getAllAlarms } from '@zos/alarm'
 import { start, stop } from '@zos/app-service'
 import { queryPermission, requestPermission } from '@zos/app'
 import { LocalStorage } from '@zos/storage'
@@ -10,18 +9,20 @@ import {
   DEBUG_KEY,
   describeLastRun,
   HEARD_KEY,
+  lastRun,
   readSensor,
   SERVICE_FILE,
   STARTED_KEY,
   STALE_MS,
   STATUS_KEY,
   STOP_PRESSED_KEY,
+  USER_START_KEY,
   WATCHDOG_KEY,
 } from '../shared/hr'
 import {
   ACTIVE_MINUTES,
   cancelAlarms,
-  IDLE_MINUTES,
+  ownAlarms,
   setAlarm,
 } from '../shared/alarm'
 import { readRecord, writeRecord } from '../shared/record'
@@ -29,7 +30,7 @@ import { VERSION } from '../shared/version'
 
 const PERMISSIONS = ['device:os.bg_service']
 // Stop cancels the alarms, so one is left exactly while the service should run
-const wanted = () => getAllAlarms().length > 0
+const wanted = () => ownAlarms().length > 0
 const granted = () => queryPermission({ permissions: PERMISSIONS })[0] === 2
 // The page and the service both write, and an instance caches the file, so create a new LocalStorage each time
 const load = (key) => new LocalStorage().getItem(key)
@@ -98,10 +99,14 @@ Page({
     // No connection to the phone from here: it can cut off the one the service sends through
     this.refresh()
     this.timer = setInterval(() => this.refresh(), 1000)
-    // Restart on opening the page if Start was pressed and the service has gone silent
-    if (wanted() && !this.isAlive() && granted()) this.startService('open')
+    // Once Start was pressed, opening the page starts a silent service. After the screen is up, and
+    // nothing at all while the service reports
+    this.opening = setTimeout(() => {
+      if (wanted() && !this.isAlive() && granted()) this.startService('open')
+    }, 500)
   },
   onDestroy() {
+    clearTimeout(this.opening)
     clearInterval(this.timer)
   },
   // What the service recorded, if that is recent and from the current start. The OS list is not used: it is
@@ -122,9 +127,14 @@ Page({
   startService(by) {
     const run = () => {
       if (!setAlarm(ACTIVE_MINUTES)) hmUI.showToast({ text: 'alarm failed' })
-      // Leave a service alone while it reports
-      if (this.isAlive()) return this.refresh()
-      this.note = load(DEBUG_KEY) ? describeLastRun(load(STATUS_KEY)) : ''
+      // Leave a service alone while it reports, unless Stop came after it was started
+      const stopped =
+        (load(STOP_PRESSED_KEY) || 0) > (readRecord(STARTED_KEY)?.at || 0)
+      if (!stopped && this.isAlive()) return this.refresh()
+      this.note = load(DEBUG_KEY)
+        ? describeLastRun(lastRun(load(STATUS_KEY), readRecord(HEARD_KEY)))
+        : ''
+      if (by === 'button') save(USER_START_KEY, this.time.getTime())
       this.startError = ''
       writeRecord(STARTED_KEY, { at: this.time.getTime() })
       const code = start({
@@ -167,15 +177,9 @@ Page({
   state({ last, started, alive }, measuring) {
     if (this.startError) return this.startError
     if (!wanted()) return 'Stopped. Press Start'
-    // The service ended itself and looks again every IDLE_MINUTES
-    if (
-      last?.idle &&
-      last.at >= started &&
-      this.time.getTime() - last.at <= (IDLE_MINUTES + 2) * 60_000
-    )
-      return 'Waiting for VRChat'
     if (alive) {
       if (last.link === 'phone') return 'Phone not connected'
+      if (last.idle) return 'Waiting for VRChat'
       if (last.link === 'pc') return 'PC not reachable'
       if (!measuring) return 'Not measuring'
       return last.link === 'ok' ? 'Sending' : 'Connecting'
@@ -187,7 +191,6 @@ Page({
       : 'Not sending. No report yet'
   },
   refresh() {
-    const s = load(STATUS_KEY) || {}
     const now = this.time.getTime()
     const reading = readSensor(this.heartRate, this.wear, null, now)
     this.clockText.setProperty(hmUI.prop.TEXT, `${clock(now)}  v${VERSION}`)
@@ -203,14 +206,12 @@ Page({
     if (load(DEBUG_KEY)) {
       lines.push(
         `last=${reading.last} worn=${reading.worn}`,
-        `${s.at ? clock(s.at) : '--:--'} ${s.step || '-'}`,
-        s.error || this.note
+        `heard ${heard.last ? clock(heard.last.at) : '--:--'} ${heard.last?.link || '-'}`,
+        this.note
       )
-    }
-    const dog = readRecord(WATCHDOG_KEY)
-    if (dog) {
-      lines.push(`Alarm x${dog.count} ${clock(dog.last)}`)
-      if (dog.restart) lines.push(`Restart ${clock(dog.restart)} ${dog.result}`)
+      const dog = readRecord(WATCHDOG_KEY)
+      if (dog?.restart)
+        lines.push(`Restart ${clock(dog.restart)} ${dog.result}`)
     }
     this.statusText.setProperty(hmUI.prop.TEXT, lines.join('\n'))
   },
