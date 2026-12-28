@@ -247,7 +247,10 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   assert.deepEqual(diag, [])
   phone.postMessage(['debug', 'on'])
   sim.tick()
-  await until(() => diag.some((d) => d.includes('POST OK')))
+  // Each tick waits for its reply: a late one would answer the next tick
+  await until(
+    () => diag.some((d) => d.includes('POST OK')) && service.pending === 0
+  )
   assert.ok(
     diag.some((d) =>
       / received hr=70 \(run [\d:]{8} by button, minute\)$/.test(d)
@@ -255,7 +258,10 @@ test('heart rate reaches the relay', { timeout: 10_000 }, async (t) => {
   )
   // The raw sensor values are recorded from the next run on
   sim.tick()
-  await until(() => diag.some((d) => d.includes('last=70 worn=true')))
+  await until(
+    () =>
+      diag.some((d) => d.includes('last=70 worn=true')) && service.pending === 0
+  )
   sim.tick()
   await until(() => service.pending === 0 && service.step === 'replied')
 
