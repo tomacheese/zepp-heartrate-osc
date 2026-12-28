@@ -3,10 +3,11 @@ export const STATUS_KEY = 'status'
 export const STARTED_KEY = 'started' // file of the pages: {at: when start() was last called}
 export const STOP_PRESSED_KEY = 'stopPressed' // written by the Stop button only
 export const WATCHDOG_KEY = 'watchdog' // file: what the alarm-woken check did
-// File of the service: {at: its start or the last reply, reply: last reply from the phone, link, sentAt, hr}
+// File of the service: {at: its last sign of life, reply: time of the last reply from the phone, link, sentAt, hr, idle}
 export const HEARD_KEY = 'heard'
+export const USER_START_KEY = 'userStart' // when the person last started the service with the Start button
 export const STALE_MS = 2 * 60_000
-// The watchdog waits longer before it restarts a silent service: a service can write only while the screen is off
+// The alarm page restarts a service silent for this long: a service can write only while the screen is off
 export const RESTART_AFTER_MS = 2 * 60_000
 export const isStale = (heard, now) =>
   !!heard && now - heard.at > RESTART_AFTER_MS
@@ -15,10 +16,16 @@ export const DEBUG_KEY = 'debug' // the watch's copy of the phone's debug switch
 
 // getLast() has no timestamp, so this long without a new measurement is taken as no longer measuring
 export const MAX_UNCHANGED_MINUTES = 10
-// The service saves every minute; an older status is out of date
-export const STATUS_MAX_AGE_MS = 3 * 60_000
 
 export const clock = (at) => new Date(at).toTimeString().slice(0, 5)
+
+// The status is saved only at an end or for a new problem: without an end from the previous run, tell when
+// it was last alive
+export function lastRun(status, heard) {
+  return status?.destroyed && status.at >= (heard?.at || 0)
+    ? status
+    : heard && { at: heard.at, step: heard.link || 'unknown' }
+}
 
 // Last state of the previous run. Without `destroyed`, it stopped without onDestroy
 export function describeLastRun(s) {

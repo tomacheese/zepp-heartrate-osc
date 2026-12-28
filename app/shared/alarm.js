@@ -16,7 +16,7 @@ export const cancelAlarms = () => {
 
 // One repeating alarm, which also survives a reboot
 export const setAlarm = (minutes) => {
-  cancelAlarms()
+  const old = ownAlarms()
   const id = set({
     url: WATCHDOG_FILE,
     delay: minutes * 60,
@@ -25,5 +25,7 @@ export const setAlarm = (minutes) => {
     repeat_period: minutes,
     repeat_duration: 1,
   })
+  // 0 means the alarm was not created: keep the old one then
+  if (id) for (const alarm of old) cancel(alarm)
   return id
 }

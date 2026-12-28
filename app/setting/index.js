@@ -103,10 +103,6 @@ const clock = (at) => new Date(at).toTimeString().slice(0, 8)
 function watchStatus({ watchAt, run, ended, idle, measuring, send }) {
   if (!watchAt) return ['Not started', 'Press Start on the watch']
   const last = `Last contact ${clock(watchAt)}`
-  // Without VRChat the service ends itself after each check, which is not the watch ending it
-  if (idle && Date.now() - watchAt <= 12 * 60 * 1000) {
-    return ['Waiting for VRChat', `The watch checks every 10 minutes. ${last}`]
-  }
   // Matched by run: an earlier run's end signal can arrive after the next run's first report
   if (ended && ended.run === run) {
     return ended.byStop
@@ -115,6 +111,10 @@ function watchStatus({ watchAt, run, ended, idle, measuring, send }) {
           'Ended by the watch',
           `If it does not come back within a few minutes, open the app on the watch. ${last}`,
         ]
+  }
+  // Without VRChat the watch sends only every 10 minutes, so this silence is not a lost contact
+  if (idle && Date.now() - watchAt <= 12 * 60 * 1000) {
+    return ['Waiting for VRChat', `The watch checks every 10 minutes. ${last}`]
   }
   // With a reading the watch reports every minute, without one only every 10 minutes
   if (Date.now() - watchAt > (measuring === false ? 12 : 3) * 60 * 1000) {
@@ -151,9 +151,9 @@ function statusRows(state) {
 }
 
 // Stop without reaching for the watch
-function stopRows(settingsStorage, { run, ended }) {
+function stopRows(settingsStorage, { run, since = run, ended }) {
   const pressed = Number(settingsStorage.getItem(STOP_KEY))
-  const pending = pressed > run && !(ended && ended.run === run)
+  const pending = pressed > since && !(ended && ended.run === run)
   return [
     actionRow(
       Button({

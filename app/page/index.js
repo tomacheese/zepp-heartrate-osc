@@ -9,18 +9,19 @@ import {
   DEBUG_KEY,
   describeLastRun,
   HEARD_KEY,
+  lastRun,
   readSensor,
   SERVICE_FILE,
   STARTED_KEY,
   STALE_MS,
   STATUS_KEY,
   STOP_PRESSED_KEY,
+  USER_START_KEY,
   WATCHDOG_KEY,
 } from '../shared/hr'
 import {
   ACTIVE_MINUTES,
   cancelAlarms,
-  IDLE_MINUTES,
   ownAlarms,
   setAlarm,
 } from '../shared/alarm'
@@ -126,9 +127,14 @@ Page({
   startService(by) {
     const run = () => {
       if (!setAlarm(ACTIVE_MINUTES)) hmUI.showToast({ text: 'alarm failed' })
-      // Leave a service alone while it reports
-      if (this.isAlive()) return this.refresh()
-      this.note = load(DEBUG_KEY) ? describeLastRun(load(STATUS_KEY)) : ''
+      // Leave a service alone while it reports, unless Stop came after it was started
+      const stopped =
+        (load(STOP_PRESSED_KEY) || 0) > (readRecord(STARTED_KEY)?.at || 0)
+      if (!stopped && this.isAlive()) return this.refresh()
+      this.note = load(DEBUG_KEY)
+        ? describeLastRun(lastRun(load(STATUS_KEY), readRecord(HEARD_KEY)))
+        : ''
+      if (by === 'button') save(USER_START_KEY, this.time.getTime())
       this.startError = ''
       writeRecord(STARTED_KEY, { at: this.time.getTime() })
       const code = start({
@@ -171,15 +177,9 @@ Page({
   state({ last, started, alive }, measuring) {
     if (this.startError) return this.startError
     if (!wanted()) return 'Stopped. Press Start'
-    // The service ended itself and looks again every IDLE_MINUTES
-    if (
-      last?.idle &&
-      last.at >= started &&
-      this.time.getTime() - last.at <= (IDLE_MINUTES + 2) * 60_000
-    )
-      return 'Waiting for VRChat'
     if (alive) {
       if (last.link === 'phone') return 'Phone not connected'
+      if (last.idle) return 'Waiting for VRChat'
       if (last.link === 'pc') return 'PC not reachable'
       if (!measuring) return 'Not measuring'
       return last.link === 'ok' ? 'Sending' : 'Connecting'
@@ -209,9 +209,7 @@ Page({
         `heard ${heard.last ? clock(heard.last.at) : '--:--'} ${heard.last?.link || '-'}`,
         this.note
       )
-      // Either field can be missing: the watchdog and the page it opens both write this record
       const dog = readRecord(WATCHDOG_KEY)
-      if (dog?.count) lines.push(`Alarm x${dog.count} ${clock(dog.last)}`)
       if (dog?.restart)
         lines.push(`Restart ${clock(dog.restart)} ${dog.result}`)
     }

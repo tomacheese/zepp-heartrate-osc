@@ -10,9 +10,11 @@ import {
   describeLastRun,
   describeStopPress,
   HEARD_KEY,
+  lastRun,
   readSensor,
   STATUS_KEY,
   STOP_PRESSED_KEY,
+  USER_START_KEY,
   WATCHDOG_KEY,
 } from '../shared/hr'
 import {
@@ -27,7 +29,6 @@ import { VERSION } from '../shared/version'
 const logger = log.getLogger('hr-service')
 const errorText = (e) => String((e && e.message) || e)
 
-// Diagnostic build: start, per-minute work and sending of the first prototype
 // Percent. A failed read must not stop the heart rate
 const batteryLevel = () => {
   try {
@@ -61,9 +62,12 @@ AppService({
       sentAt: this.sentAt,
     })
     this.debug = !!load(DEBUG_KEY)
-    // B: record until the phone says debug mode is off
+    // Record until the phone says debug mode is off
     this.recording = load(DEBUG_KEY) !== false
-    if (this.debug) this.prev = describeLastRun(load(STATUS_KEY))
+    if (this.debug) {
+      this.prev = describeLastRun(lastRun(load(STATUS_KEY), before))
+    }
+    this.since = load(USER_START_KEY)
     try {
       this.start()
     } catch (error) {
@@ -106,10 +110,10 @@ AppService({
       const lastMs = this.tickMs + this.replyMs
       this.n++
       // The alarm (ACTIVE_MINUTES ahead) is moved on every 2nd minute, so it fires only once the service is gone.
-      // The watch was seen to end the service after about 100 minutes: the sooner it fires, the shorter the gap
+      // The sooner it fires after the service is gone, the shorter the gap
       if (this.n % 2 === 1) {
         try {
-          setAlarm(ACTIVE_MINUTES)
+          if (!setAlarm(ACTIVE_MINUTES)) logger.log('alarm failed')
         } catch (error) {
           logger.log(`alarm failed: ${error}`)
         }
@@ -129,12 +133,12 @@ AppService({
       }
       // Keep running while there is nothing to send to: an ended service may never come back.
       // With nothing to tell (no VRChat, or still no reading since the phone heard so), look again every
-      // IDLE_MINUTES. The sensor is still read each minute, so a new reading is sent at once
+      // IDLE_MINUTES. The sensor is still read each minute: unless idle, a new reading is sent within a minute
       const connected = connectStatus()
       const quiet = this.idle || (hr === null && this.hr === null)
       if (!connected || (quiet && this.n % IDLE_MINUTES !== 0)) {
         if (!connected) this.link = 'phone'
-        // Tells the watchdog that the service is alive
+        // Tells the alarm page that the service is alive
         writeRecord(HEARD_KEY, {
           ...readRecord(HEARD_KEY),
           at: this.time.getTime(),
@@ -163,6 +167,7 @@ AppService({
             method: 'HR',
             hr,
             run: this.startedAt,
+            since: this.since,
             by: this.by,
             trigger,
             battery: batteryLevel(),
@@ -188,15 +193,16 @@ AppService({
     this.unsent = []
     this.prev = ''
     // Saved only when it changes: every storage write counts against how long the watch lets us run
-    if (this.debug !== !!data.debug) {
+    const debug = !!data.debug
+    if (this.debug !== debug) {
       try {
-        new LocalStorage().setItem(DEBUG_KEY, !!data.debug)
+        new LocalStorage().setItem(DEBUG_KEY, debug)
+        this.debug = debug
       } catch (error) {
         logger.log(`save failed: ${error}`)
       }
     }
-    this.debug = !!data.debug
-    this.recording = this.debug
+    this.recording = debug
     const began = this.time.getTime()
     this.link = data.ok ? 'ok' : 'pc'
     this.idle = data.active === false
@@ -217,9 +223,14 @@ AppService({
   // Stop on the settings page.
   // The alarms go too, or the service would be started again
   stopFromPhone() {
+    // Apart, so that a failure of one does not skip the other
+    try {
+      cancelAlarms()
+    } catch (error) {
+      logger.log(`stop: ${error}`)
+    }
     try {
       new LocalStorage().setItem(STOP_PRESSED_KEY, this.time.getTime())
-      cancelAlarms()
     } catch (error) {
       logger.log(`stop: ${error}`)
     }

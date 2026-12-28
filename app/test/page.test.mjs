@@ -16,9 +16,9 @@ const sim = (globalThis.sim = {
 register({
   '@zos/alarm': `
     export const REPEAT_MINUTE = 1
-    export const set = (o) => { globalThis.sim.alarms = [o]; return 7 }
-    export const getAllAlarms = () => (globalThis.sim.alarms ?? []).map(() => 7)
-    export const cancel = () => { globalThis.sim.alarms = [] }`,
+    export const set = (o) => { const id = (globalThis.sim.lastAlarm ?? 0) + 1; globalThis.sim.lastAlarm = id; globalThis.sim.alarms = [...(globalThis.sim.alarms ?? []), { ...o, id }]; return id }
+    export const getAllAlarms = () => (globalThis.sim.alarms ?? []).map((a) => a.id)
+    export const cancel = (id) => { globalThis.sim.alarms = globalThis.sim.alarms.filter((a) => a.id !== id) }`,
   '@zos/fs': `
     export const readFileSync = ({ path }) => globalThis.sim.files[path]
     export const writeFileSync = ({ path, data }) => { globalThis.sim.files[path] = data }`,
@@ -103,7 +103,7 @@ test('the screen follows what the service recorded, not the OS service list', as
   heard({ ...sending, at: sim.now.getTime(), idle: true })
   assert.equal(screen(), 'Waiting for VRChat')
 
-  // The watchdog's record is for debug mode, and may lack its count
+  // The alarm page's record is shown in debug mode only
   sim.files['watchdog.json'] = JSON.stringify({ restart: now, result: 'ok' })
   page.refresh()
   assert.doesNotMatch(sim.texts.at(-1), /Alarm|Restart/)
@@ -118,6 +118,10 @@ test('the screen follows what the service recorded, not the OS service list', as
   assert.equal(screen(), 'Stopped. Press Start')
   open()
   assert.equal(sim.starts, 2) // no restart after Stop
+
+  // Start right after Stop, while the record of the stopped run is still fresh
+  page.startService('button')
+  assert.equal(sim.starts, 3)
 })
 
 test('the page opened by the alarm starts a service that is gone, but not after Stop', async (t) => {

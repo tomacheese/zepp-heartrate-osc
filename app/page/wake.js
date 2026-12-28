@@ -15,7 +15,7 @@ import {
 import { cancelAlarms } from '../shared/alarm'
 import { readRecord, writeRecord } from '../shared/record'
 
-// Opened by the watchdog's alarm when the service is gone or silent: only a page is able to start it again
+// Opened by the alarm when the service is gone or silent: only a page is able to start it again
 Page({
   build() {
     // Recorded first: the relay log then tells an alarm that never opened this page from a restart that failed

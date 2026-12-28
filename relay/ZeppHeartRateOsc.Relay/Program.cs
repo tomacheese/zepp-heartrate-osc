@@ -17,9 +17,14 @@ internal static class Program
         var lostAfter = TimeSpan.FromMinutes(Math.Max(1, Setting("LOST_MINUTES", 25)));
         var webhook = Environment.GetEnvironmentVariable("ALERT_WEBHOOK");
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-        Func<string, Task>? alert = Uri.TryCreate(webhook, UriKind.Absolute, out Uri? target)
+        Func<string, Task>? alert = Uri.TryCreate(webhook, UriKind.Absolute, out Uri? target) && (target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeHttps)
             ? message => PostAlertAsync(http, target, message)
             : null;
+        if (alert is null && !string.IsNullOrEmpty(webhook))
+        {
+            // The URL holds a secret, so it is not logged
+            RelayApp.Log("ALERT_WEBHOOK ignored: it must be an http or https URL");
+        }
 
         WebApplication app = RelayApp.Create(port, oscHost, oscPort, lostAfter: lostAfter, alert: alert);
         try

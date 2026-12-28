@@ -145,7 +145,11 @@ test('the watch row tells waiting for VRChat apart from an end', async () => {
       })
     )
   const ended = { watchAt: Date.now(), run: 1, ended: { run: 1 } }
-  assert.match(render({ ...ended, idle: true }), /Waiting for VRChat/)
+  assert.match(render({ ...ended, idle: true }), /open the app on the watch/)
+  assert.match(
+    render({ watchAt: Date.now(), idle: true }),
+    /Waiting for VRChat/
+  )
   assert.match(render(ended), /open the app on the watch/)
 })
 

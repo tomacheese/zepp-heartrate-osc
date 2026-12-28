@@ -50,7 +50,7 @@ The unverified devices are included because the [official device list](https://d
 
 ## Known limitations
 
-- With the placeholder `appId`, the watch did not open the app's screen while the background service ran. Use your own (step 3 of the setup).
+- With a made-up `appId`, the watch did not open the app's screen while the background service ran. Use your own (step 3 of the setup).
 - After VRChat starts, it can take up to 10 minutes until the heart rate appears.
 - The watch can end the background service at any time. The alarm then starts it again within about 3 minutes; the screen lights up while it does.
 - The sensor gives no time of measurement. A removed watch is detected from its wear status; otherwise a value counts as stale only after 10 minutes without a new measurement. The relay sends `0` 150 seconds after the last value. This has not been verified on real hardware.
@@ -62,13 +62,13 @@ The unverified devices are included because the [official device list](https://d
 
 Download `ZeppHeartRateOsc.Relay.zip` from the Releases page and run `ZeppHeartRateOsc.Relay.exe`. It is a self-contained single file, so no .NET installation is needed. The relay prints the URL candidates to enter on the phone.
 
-| Environment variable | Default     | Meaning                                                                    |
-| -------------------- | ----------- | -------------------------------------------------------------------------- |
-| `PORT`               | `8787`      | HTTP port                                                                  |
-| `OSC_HOST`           | `127.0.0.1` | OSC destination host                                                       |
-| `OSC_PORT`           | `9000`      | OSC destination port                                                       |
-| `ALERT_WEBHOOK`      |             | URL told when the watch goes silent and when it is back (Discord or Slack) |
-| `LOST_MINUTES`       | `25`        | Silence before the alert                                                   |
+| Environment variable | Default     | Meaning                                                                                            |
+| -------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| `PORT`               | `8787`      | HTTP port                                                                                          |
+| `OSC_HOST`           | `127.0.0.1` | OSC destination host                                                                               |
+| `OSC_PORT`           | `9000`      | OSC destination port                                                                               |
+| `ALERT_WEBHOOK`      |             | URL told when the watch goes silent, other than after Stop, and when it is back (Discord or Slack) |
+| `LOST_MINUTES`       | `25`        | Silence before the alert                                                                           |
 
 Stop other software that sends the same `HR` parameter, otherwise the values get mixed.
 
@@ -96,7 +96,7 @@ If it does not open on Windows:
 
 ### 3. Use your own appId
 
-`app/app.json` contains a placeholder `appId`. Replace it with your own; with the placeholder, the app could not be opened on a Bip 6 while it was sending:
+`app/app.json` contains the author's `appId`. Replace it with your own; with a made-up `appId`, the app could not be opened on a Bip 6 while it was sending:
 
 1. Sign in to the [Zepp developer console](https://console.zepp.com/) and create a mini program.
 2. Copy the appId that is assigned to it.
@@ -132,7 +132,7 @@ The relay looks for the `VRChat` process on its own PC and says so in every repl
 
 ## When there is no current reading
 
-Nothing is sent when the watch is not worn, or when there has been no new measurement for 10 minutes (set automatic monitoring to 1 minute). While there is no reading, the watch reports to the phone only every 10 minutes, and sends again within a minute of a new reading. Nothing is sent while the phone is disconnected. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. Both connections are retried every minute.
+Nothing is sent when the watch is not worn, or when there has been no new measurement for 10 minutes (set automatic monitoring to 1 minute). While there is no reading, the watch reports to the phone only every 10 minutes, and sends again within a minute of a new reading. Nothing is sent while the phone is disconnected. When the relay has received nothing for 150 seconds, it sends `HR` = `0` once, so that the avatar does not stay on an old value. A lost connection is retried every minute, or every 10 minutes once the watch has slowed down.
 
 The relay's lines end with `run=HH:MM:SS`, when the watch service that sent them started, and `missed=N`, the minutes before that message in which nothing arrived from it. The same `run` before and after a gap means that the service did not end.
 
@@ -161,7 +161,7 @@ Sending is not announced with notifications. The watch notifies only of errors i
 
 ### Debug mode
 
-Turn on `Debug mode` at the bottom of the settings page to investigate a problem. It takes up to a minute to reach the watch. It adds records of stops, restarts and each send to the settings page, and sensor details to the watch screen. Nothing is recorded while it is off.
+Turn on `Debug mode` at the bottom of the settings page to investigate a problem. It reaches the watch with the next reply, which can take up to 10 minutes while there is nothing to send. It adds records of stops, restarts and each send to the settings page, and sensor details to the watch screen. Nothing is recorded while it is off.
 
 The records keep more than a day: every reading with the raw sensor values and why it was or was not sent, every send, and every stop with whether Stop had been pressed. `Save the records on the PC` writes them to `watch-records.log` next to the relay. `Show the records as text` puts them in a text field to copy them from.
 

@@ -91,7 +91,16 @@ internal static class RelayApp
             // A check without `run` is the connection test on the phone, not the watch
             if (run is not null)
             {
-                Contact();
+                // The person stopped the watch: no alert until it reports again.
+                if (diag?.EndsWith("end=stop", StringComparison.Ordinal) == true)
+                {
+                    watchdog.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                    isLost = false;
+                }
+                else
+                {
+                    Contact();
+                }
             }
 
             Log($"health check from {context.Connection.RemoteIpAddress}{Source(run, missed, battery)}{Diag(diag)}");
@@ -167,7 +176,7 @@ internal static class RelayApp
         Console.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}");
 
     /// <summary>Formats the diagnostics text of the watch for a log line.</summary>
-    /// <param name="diag">Text from the request; only plain <c>key=value</c> words are logged.</param>
+    /// <param name="diag">Text from the request; logged only if it is at most 120 ASCII letters, digits, spaces, <c>=</c> and <c>-</c>.</param>
     /// <returns>Text to append to a log line; empty for anything else.</returns>
     private static string Diag(string? diag) =>
         diag is { Length: > 0 and <= 120 } && diag.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '=' or '-')
